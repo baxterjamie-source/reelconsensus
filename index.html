@@ -163,7 +163,7 @@ body:has(.bar) .app-version{bottom:calc(var(--barh,78px) + 6px)}
 <main id="app"></main>
 <div id="modal" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div class="app-version" id="app-version">v1.7</div>
+<div class="app-version" id="app-version">v1.8</div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
@@ -184,7 +184,7 @@ const TMDB_KEY = "fc8195c892afc259a684dedadf47cd8a";
 // Paste a free OMDb key (omdbapi.com) here to add IMDb, Rotten Tomatoes and Metacritic scores.
 // Without it, films still show the TMDB score, the age rating and a link to their IMDb page.
 const OMDB_KEY = "bbcbf1ac";
-const APP_VERSION = "1.7"; // shown bottom right; bump with each release
+const APP_VERSION = "1.8"; // shown bottom right; bump with each release
 const COLLECTION = "reelconsensus_rooms";
 const MAX_PICKS = 4;
 /* ============================================ */
@@ -255,6 +255,11 @@ const films = r => Object.values(r.films || {}).sort((a, b) => (a.addedAt || 0) 
 const nameOf = (r, pid) => r.players?.[pid]?.name || "someone";
 const myPicks = r => films(r).filter(f => f.addedBy === S.pid);
 const allIn = r => players(r).length > 0 && players(r).every(([p]) => r.ballots?.[p]);
+// The host is whoever started the room (or, for older rooms, the first person who joined).
+// Only the host can lock the shortlist, reopen it, reveal early, close a vote-off or remove someone.
+const hostOf = r => (r.host && r.players?.[r.host]) ? r.host : players(r)[0]?.[0];
+const amHost = r => !!S.pid && hostOf(r) === S.pid;
+const hostName = r => esc(nameOf(r, hostOf(r)));
 const isRevealed = r => r.phase === "vote" && (r.revealed || allIn(r)) && Object.keys(r.ballots || {}).length > 0;
 
 function getRecent() { try { return JSON.parse(localStorage.getItem("rc:recent" + (DEMO ? ":demo" : "")) || "[]"); } catch { return []; } }
@@ -328,13 +333,13 @@ function filmCard(f, r) {
 }
 
 function playerChips(r, mode) {
-  const canRemove = !isRevealed(r);
+  const canRemove = !isRevealed(r) && amHost(r), host = hostOf(r);
   return `<div class="row">${players(r).map(([pid, p]) => {
     let extra = "", cls = pid === S.pid ? "me" : "";
     if (mode === "nominate") extra = ` · ${films(r).filter(f => f.addedBy === pid).length}/${MAX_PICKS}`;
     if (mode === "vote") { const done = !!r.ballots?.[pid]; extra = done ? " ✓" : " …"; if (done) cls += " ok"; }
     const x = canRemove && pid !== S.pid ? `<button class="x" data-act="remove-player" data-pid="${pid}" title="Remove ${esc(p.name)}">✕</button>` : "";
-    return `<span class="chip ${cls}">${esc(p.name)}${pid === S.pid ? " (you)" : ""}${extra}${x}</span>`;
+    return `<span class="chip ${cls}">${pid === host ? `<span title="Host">👑</span>` : ""}${esc(p.name)}${pid === S.pid ? " (you)" : ""}${extra}${x}</span>`;
   }).join("")}</div>`;
 }
 
@@ -479,9 +484,10 @@ function renderNominate(r) {
   $("#fullMsg").hidden = mine < MAX_PICKS;
   $("#filmCount").textContent = fs.length ? `(${fs.length} film${fs.length > 1 ? "s" : ""})` : "";
   $("#shortlist").innerHTML = fs.length ? fs.map(f => filmCard(f, r)).join("") : `<p class="muted">No films yet — be the first!</p>`;
-  $("#startCard").innerHTML = `<p class="muted">When everyone has added their picks:</p>
+  $("#startCard").innerHTML = amHost(r) ? `<p class="muted">You're the host 👑. When everyone has added their picks:</p>
     <button class="btn primary big" data-act="start-voting" ${fs.length < 2 ? "disabled" : ""}>🔒 Lock the shortlist &amp; start voting</button>
-    ${fs.length < 2 ? `<p class="muted small">Need at least 2 films.</p>` : ""}`;
+    ${fs.length < 2 ? `<p class="muted small">Need at least 2 films.</p>` : ""}`
+    : `<p>⏳ When everyone's added their picks, <b>${hostName(r)}</b> (the host 👑) will lock the shortlist and start the voting.</p>`;
   if (fresh || S.search.length) renderSearch();
 }
 
@@ -520,7 +526,7 @@ function renderBallot(r) {
       <h2>Step 2 · Vote &amp; veto — in secret</h2>
       <p class="muted">Rate every film out of 5 stars for how much you'd like to watch it tonight. Nobody sees anyone's votes until everyone is done.</p>
       <p class="muted">You also have <b style="color:var(--red)">one veto</b>. Use it on any film you really don't want — one veto knocks it out. You don't have to use it.</p>
-      ${!Object.keys(r.ballots || {}).length ? `<button class="btn small ghost" data-act="reopen">↩ Reopen nominations</button>` : ""}
+      ${amHost(r) && !Object.keys(r.ballots || {}).length ? `<button class="btn small ghost" data-act="reopen">↩ Reopen nominations</button>` : ""}
     </div>
     <div id="ballot"></div>
     <div class="bar"><div class="inner"><div><div id="prog" class="small muted"></div><div class="progress"><i id="progBar"></i></div></div>
@@ -559,7 +565,7 @@ function renderWaiting(r) {
       <div style="margin:14px 0">${playerChips(r, "vote")}</div>
       <div class="row" style="justify-content:center">
         <button class="btn" data-act="edit">✏️ Change my votes</button>
-        ${waiting.length ? `<button class="btn ghost" data-act="force-reveal">Reveal now without ${waiting.length === 1 ? esc(waiting[0][1].name) : "them"}</button>` : ""}
+        ${waiting.length && amHost(r) ? `<button class="btn ghost" data-act="force-reveal">Reveal now without ${waiting.length === 1 ? esc(waiting[0][1].name) : "them"}</button>` : ""}
       </div>
     </div>`;
   app.dataset.view = "wait"; app.innerHTML = html;
@@ -622,7 +628,7 @@ function renderResults(r) {
       <div class="vs">${p.cands.map(k => `<button class="${myVote === k ? "on" : ""}" data-act="runoff" data-round="${p.n}" data-key="${k}" ${canVote ? "" : "disabled"}>${posterHtml(fs[k])}<span>${esc(fs[k].title)}</span></button>`).join("")}</div>
       <div class="row" style="justify-content:center">${p.cands.map(k => trailerBtn(fs[k])).join("")}</div>
       <p class="muted">${p.cast} of ${t.voters.length} have picked${myVote ? " · you can still change yours" : ""}.</p>
-      ${p.cast < t.voters.length && p.cast > 0 ? `<button class="btn small ghost" data-act="force-runoff" data-round="${p.n}">Close the vote-off now</button>` : ""}
+      ${p.cast < t.voters.length && p.cast > 0 && amHost(r) ? `<button class="btn small ghost" data-act="force-runoff" data-round="${p.n}">Close the vote-off now</button>` : ""}
     </div>`;
   } else {
     const w = fs[res.winner], wr = t.rows.find(x => x.f.key === res.winner);
@@ -752,7 +758,9 @@ const actions = {
     const pid = rid();
     localStorage.setItem("rc:pid:" + S.code, pid); S.pid = pid;
     addRecent(S.code, name);
-    await upd({ ["players." + pid]: { name, joinedAt: Date.now() } });
+    const patch = { ["players." + pid]: { name, joinedAt: Date.now() } };
+    if (!r.host && localStorage.getItem("rc:host:" + S.code)) patch.host = pid;
+    await upd(patch);
   },
   rejoin(el, skipAsk) {
     const pid = el.dataset.pid, p = S.room.players[pid];
@@ -816,8 +824,10 @@ document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
   if (!el || el.disabled) return;
   if (el.tagName === "A") e.preventDefault();
+  if (HOST_ONLY.has(el.dataset.act) && !amHost(S.room)) return toast(`Only the host (${nameOf(S.room, hostOf(S.room))}) can do that`);
   actions[el.dataset.act]?.(el, e);
 });
+const HOST_ONLY = new Set(["start-voting", "reopen", "force-reveal", "force-runoff", "remove-player"]);
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !modal.hidden) closeModal();
   if (e.key !== "Enter") return;
