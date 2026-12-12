@@ -73,6 +73,9 @@ button.chip{cursor:pointer;font:inherit;font-size:14px}
 .steps li.on{color:var(--text);border-color:var(--gold)}
 .steps li.on span{background:var(--gold);color:#2a1a00}
 .steps li.done span{background:var(--green);color:#062}
+.steps li.steps-act{margin-left:auto;padding:0;background:none;border:0}
+.steps li.steps-act:empty{display:none}
+.steps-act .btn{white-space:nowrap}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:14px;margin-top:12px}
 .film{position:relative;background:var(--card2);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;border:1px solid var(--line)}
 .film .body{padding:10px 12px 12px;flex:1;display:flex;flex-direction:column;gap:5px}
@@ -203,7 +206,7 @@ const TMDB_KEY = "fc8195c892afc259a684dedadf47cd8a";
 // Paste a free OMDb key (omdbapi.com) here to add IMDb, Rotten Tomatoes and Metacritic scores.
 // Without it, films still show the TMDB score, the age rating and a link to their IMDb page.
 const OMDB_KEY = "bbcbf1ac";
-const APP_VERSION = "1.13"; // shown bottom right; bump with each release
+const APP_VERSION = "1.14"; // shown bottom right; bump with each release
 const COLLECTION = "reelconsensus_rooms";
 const MAX_PICKS = 4;
 // Categories the host can pick for the night (TMDB genre ids). "Other" is free text — Christmas, Hanukkah, Diwali, anything.
@@ -289,6 +292,7 @@ const isRevealed = r => r.phase === "vote" && (r.revealed || allIn(r)) && Object
 function forgetRoom(code) {
   localStorage.setItem("rc:recent" + (DEMO ? ":demo" : ""), JSON.stringify(getRecent().filter(x => x.code !== code)));
   for (const k of ["rc:pid:", "rc:host:", "rc:draft:"]) localStorage.removeItem(k + code);
+  Object.keys(localStorage).filter(k => k.startsWith(`rc:cats:${code}:`)).forEach(k => localStorage.removeItem(k));
 }
 function getRecent() { try { return JSON.parse(localStorage.getItem("rc:recent" + (DEMO ? ":demo" : "")) || "[]"); } catch { return []; } }
 function addRecent(code, name) { const l = getRecent().filter(x => x.code !== code); l.unshift({ code, name, at: Date.now() }); localStorage.setItem("rc:recent" + (DEMO ? ":demo" : ""), JSON.stringify(l.slice(0, 6))); }
@@ -336,7 +340,7 @@ async function omdbRatings(imdbId) {
 }
 
 /* ---------- shared bits of UI ---------- */
-const stepper = n => `<ol class="steps">${["Nominate", "Vote & veto", "Results"].map((s, i) => `<li class="${i + 1 < n ? "done" : i + 1 === n ? "on" : ""}"><span>${i + 1 < n ? "✓" : i + 1}</span>${s}</li>`).join("")}</ol>`;
+const stepper = (n, slot) => `<ol class="steps">${["Nominate", "Vote & veto", "Results"].map((s, i) => `<li class="${i + 1 < n ? "done" : i + 1 === n ? "on" : ""}"><span>${i + 1 < n ? "✓" : i + 1}</span>${s}</li>`).join("")}${slot ? `<li class="steps-act" id="${slot}"></li>` : ""}</ol>`;
 const posterHtml = (f, cls = "") => `<div class="poster ${cls}">${f.poster ? `<img src="${esc(f.poster)}" alt="" loading="lazy">` : `<span>${esc(f.title)}</span>`}</div>`;
 const metaLine = f => [f.year, f.runtime ? `${Math.floor(f.runtime / 60)}h ${f.runtime % 60}m` : "", (f.genres || []).join(", ")].filter(Boolean).join(" · ");
 const trailerBtn = f => `<button class="btn small" data-act="trailer" data-key="${f.key}">▶ Trailer</button>`;
@@ -507,17 +511,18 @@ function renderJoin(r) {
 
 function renderNominate(r) {
   const fresh = setView("nom:" + S.pid, `
-    ${stepper(1)}
+    ${stepper(1, "lockSlot")}
     <div class="card">
       <h2>Step 1 · Nominate</h2>
       <p class="muted">Everyone adds up to ${MAX_PICKS} films. If two people pick the same film it only appears once.</p>
       <div id="players"></div>
       <div id="invite"></div>
+      <div id="startCard" style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"></div>
     </div>
     <div class="card" id="themeCard">
       <h3>Categories Helper</h3>
       <p class="muted small" id="themeHelp"></p>
-      <div class="cats"><span id="catChips" style="display:contents"></span>${amHost(r) ? `<input id="catOther" maxlength="30" placeholder="Other: e.g. a holiday…" enterkeyhint="done" aria-label="Other category">` : ""}</div>
+      <div class="cats"><span id="catChips" style="display:contents"></span><input id="catOther" maxlength="30" placeholder="Other: e.g. a holiday…" enterkeyhint="done" aria-label="Other category"></div>
     </div>
     <div class="card" id="addCard">
       <h3>Your picks <span id="myCount" class="muted"></span></h3>
@@ -534,8 +539,7 @@ function renderNominate(r) {
       </div>
       <p id="fullMsg" class="muted" hidden>You've used all ${MAX_PICKS} picks. Remove one below to swap it.</p>
     </div>
-    <div class="card"><h3>The shortlist <span id="filmCount" class="muted"></span></h3><div id="shortlist" class="grid"></div></div>
-    <div class="card center" id="startCard"></div>`);
+    <div class="card"><h3>The shortlist <span id="filmCount" class="muted"></span></h3><div id="shortlist" class="grid"></div></div>`);
   const fs = films(r), mine = myPicks(r).length;
   $("#players").innerHTML = playerChips(r, "nominate");
   $("#invite").innerHTML = players(r).length < 2 ? `<div class="demo" style="margin-top:14px">
@@ -554,28 +558,30 @@ function renderNominate(r) {
   $("#fullMsg").hidden = mine < MAX_PICKS;
   $("#filmCount").textContent = fs.length ? `(${fs.length} film${fs.length > 1 ? "s" : ""})` : "";
   $("#shortlist").innerHTML = fs.length ? fs.map(f => filmCard(f, r)).join("") : `<p class="muted">No films yet — be the first!</p>`;
-  $("#startCard").innerHTML = amHost(r) ? `<p class="muted">You're the host 👑. When everyone has added their picks:</p>
-    <button class="btn primary big" data-act="start-voting" ${fs.length < 2 ? "disabled" : ""}>🔒 Lock the shortlist &amp; start voting</button>
-    ${fs.length < 2 ? `<p class="muted small">Need at least 2 films.</p>` : ""}`
-    : `<p>⏳ When everyone's added their picks, <b>${hostName(r)}</b> (the host 👑) will lock the shortlist and start the voting.</p>`;
+  // host's lock button sits on the steps row, right-justified; everyone else gets a note in the Step 1 card
+  $("#lockSlot").innerHTML = amHost(r) ? `<button class="btn primary small" data-act="start-voting" ${fs.length < 2 ? `disabled title="Needs at least 2 films"` : `title="When everyone has added their picks"`}>🔒 Lock list &amp; start voting</button>` : "";
+  $("#startCard").hidden = amHost(r);
+  $("#startCard").innerHTML = amHost(r) ? "" : `<p class="small" style="margin:0">⏳ When everyone's added their picks, <b>${hostName(r)}</b> (the host 👑) will lock the shortlist and start the voting.</p>`;
   if (fresh || S.search.length) renderSearch();
   loadIdeas(r);
 }
 
-// The night's categories: the host toggles them; everyone else sees what was picked.
-const themeOf = r => ({ cats: (r.cats || []).filter(id => CATS.some(c => c[0] === id)), other: String(r.catOther || "").trim() });
+// Categories Helper: each person's own picks, kept on their own device only (never shared with the group).
+const catsKey = () => `rc:cats:${S.code}:${S.pid}`;
+function themeOf() {
+  if (!S.myCats) { try { S.myCats = JSON.parse(localStorage.getItem(catsKey())) || null; } catch { } }
+  const t = S.myCats || {};
+  return { cats: (t.cats || []).filter(id => CATS.some(c => c[0] === id)), other: String(t.other || "").trim() };
+}
+function setMyCats(t) { S.myCats = t; localStorage.setItem(catsKey(), JSON.stringify(t)); drawTheme(); loadIdeas(); }
 const themeLabel = t => [...CATS.filter(c => t.cats.includes(c[0])).map(c => c[1]), t.other].filter(Boolean).join(" · ");
-function drawTheme(r) {
-  const t = themeOf(r), host = amHost(r);
-  $("#themeHelp").innerHTML = host
-    ? "Optional, to get everyone started. Pick any that suit tonight and everyone gets film ideas to match. Use <b>Other</b> for anything else — a holiday, an actor, a mood."
-    : (t.cats.length || t.other ? `Picked by <b>${hostName(r)}</b> 👑. Ideas to match are under the search box.` : `None picked yet — anything goes. <b>${hostName(r)}</b> 👑 can pick some.`);
-  $("#catChips").innerHTML = host
-    ? CATS.map(([id, label]) => `<button class="chip ${t.cats.includes(id) ? "on" : ""}" data-act="cat" data-cat="${id}" aria-pressed="${t.cats.includes(id)}">${label}</button>`).join("")
-    : [...CATS.filter(c => t.cats.includes(c[0])).map(c => c[1]), t.other].filter(Boolean).map(l => `<span class="chip on">${esc(l)}</span>`).join("");
+function drawTheme() {
+  const t = themeOf();
+  $("#themeHelp").innerHTML = "Just for you, to get you started. Pick any that suit your mood and you'll get film ideas to match under the search box. Use <b>Other</b> for anything else — a holiday, an actor, a mood. Nobody else sees these.";
+  $("#catChips").innerHTML = CATS.map(([id, label]) => `<button class="chip ${t.cats.includes(id) ? "on" : ""}" data-act="cat" data-cat="${id}" aria-pressed="${t.cats.includes(id)}">${label}</button>`).join("");
   const o = $("#catOther");
-  if (o && document.activeElement !== o) { o.value = t.other; o.classList.toggle("on", !!t.other); }
-  $("#themeCard").hidden = !host && !t.cats.length && !t.other && !TMDB_KEY;
+  if (o && document.activeElement !== o) o.value = t.other;
+  $("#themeCard").hidden = !TMDB_KEY; // ideas need film search switched on
 }
 
 // Film ideas for the picked categories, from TMDB "discover". "Other" text is matched to TMDB keywords
@@ -837,7 +843,7 @@ function openRoom(code) {
   code = String(code || "").toUpperCase().replace(/[^A-Z]/g, "");
   if (code.length !== 5) return toast("Codes are 5 letters");
   if (S.unsub) S.unsub();
-  Object.assign(S, { code, pid: localStorage.getItem("rc:pid:" + code), room: undefined, editing: false, guest: false, search: [], ideas: [], ideasKey: "", ideasPage: 1, themeEdit: false, revealSent: false, hadRoom: false });
+  Object.assign(S, { code, pid: localStorage.getItem("rc:pid:" + code), room: undefined, editing: false, guest: false, search: [], ideas: [], ideasKey: "", ideasPage: 1, themeEdit: false, myCats: null, revealSent: false, hadRoom: false });
   try { S.draft = JSON.parse(localStorage.getItem("rc:draft:" + code)) || { ratings: {}, veto: null }; } catch { S.draft = { ratings: {}, veto: null }; }
   history.replaceState(null, "", `?night=${code}${DEMO ? "&demo" : ""}`);
   app.dataset.view = ""; app.innerHTML = `<div class="card center muted">Opening movie night ${code}…</div>`;
@@ -931,8 +937,8 @@ const actions = {
   },
   "remove-film": el => upd({ ["films." + el.dataset.key]: DEL }),
   cat(el) {
-    const cur = themeOf(S.room).cats, id = el.dataset.cat;
-    upd({ cats: cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id] });
+    const t = themeOf(), id = el.dataset.cat;
+    setMyCats({ ...t, cats: t.cats.includes(id) ? t.cats.filter(x => x !== id) : [...t.cats, id] });
   },
   async "set-theme"() {
     const v = ($("#themeIn")?.value || "").trim().replace(/\s+/g, " ").slice(0, 60);
@@ -991,7 +997,7 @@ document.addEventListener("click", e => {
   if (HOST_ONLY.has(el.dataset.act) && !amHost(S.room)) return toast(`Only the host (${nameOf(S.room, hostOf(S.room))}) can do that`);
   actions[el.dataset.act]?.(el, e);
 });
-const HOST_ONLY = new Set(["cat", "set-theme", "edit-theme","start-voting", "reopen", "force-reveal", "force-runoff", "remove-player", "delete-room"]);
+const HOST_ONLY = new Set(["set-theme", "edit-theme","start-voting", "reopen", "force-reveal", "force-runoff", "remove-player", "delete-room"]);
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !modal.hidden) closeModal();
   if (e.key !== "Enter") return;
@@ -1003,9 +1009,9 @@ document.addEventListener("keydown", e => {
 });
 // "Other" category: saved when the host leaves the box or presses Enter
 document.addEventListener("change", e => {
-  if (e.target.id !== "catOther" || !S.room || !amHost(S.room)) return;
-  const v = e.target.value.trim().replace(/\s+/g, " ").slice(0, 30);
-  if (v !== themeOf(S.room).other) upd({ catOther: v });
+  if (e.target.id !== "catOther" || !S.code) return;
+  const v = e.target.value.trim().replace(/\s+/g, " ").slice(0, 30), t = themeOf();
+  if (v !== t.other) setMyCats({ ...t, other: v });
 });
 let searchT, searchSeq = 0;
 document.addEventListener("input", e => {
