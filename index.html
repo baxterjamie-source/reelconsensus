@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Reel Consensus</title>
-<meta name="description" content="Pick a movie together: everyone nominates, rates privately, gets one veto, and the group's favourite wins.">
+<meta name="description" content="Pick a movie together: everyone nominates, rates, gets one veto, breaks ties together.">
 <meta name="theme-color" content="#100d14">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎞️</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -56,6 +56,9 @@ label{display:block;font-weight:600;margin:10px 0 6px}
 button.chip{cursor:pointer;font:inherit;font-size:14px}
 .chip.ok{border-color:var(--green)}
 .chip.me{border-color:var(--gold)}
+.chip.on{background:var(--gold);border-color:var(--gold);color:#2a1a00;font-weight:600}
+.cats{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.cats input{width:auto;flex:0 1 190px;min-width:150px;padding:6px 12px;border-radius:999px;font-size:14px}
 .chip .x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:15px;padding:0 0 0 4px}
 .tag{position:absolute;top:8px;left:8px;background:var(--gold);color:#2a1a00;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;z-index:2}
 .steps{display:flex;gap:6px;list-style:none;padding:0;margin:8px 0 0;flex-wrap:wrap}
@@ -151,6 +154,12 @@ body:has(.bar) .app-version{bottom:calc(var(--barh,78px) + 6px)}
   .vs button{width:44vw}
   h2{font-size:28px}
 }
+/* Phone held upright: shortlist as compact rows (small poster left, details right) */
+@media (max-width:560px) and (orientation:portrait){
+  .grid{grid-template-columns:1fr;gap:10px}
+  .film{flex-direction:row}
+  .film>.poster{width:104px;flex:none;align-self:flex-start;border-radius:12px 0 12px 0;font-size:16px}
+}
 </style>
 </head>
 <body>
@@ -187,9 +196,12 @@ const TMDB_KEY = "fc8195c892afc259a684dedadf47cd8a";
 // Paste a free OMDb key (omdbapi.com) here to add IMDb, Rotten Tomatoes and Metacritic scores.
 // Without it, films still show the TMDB score, the age rating and a link to their IMDb page.
 const OMDB_KEY = "bbcbf1ac";
-const APP_VERSION = "1.11"; // shown bottom right; bump with each release
+const APP_VERSION = "1.12"; // shown bottom right; bump with each release
 const COLLECTION = "reelconsensus_rooms";
 const MAX_PICKS = 4;
+// Categories the host can pick for the night (TMDB genre ids). "Other" is free text — Christmas, Hanukkah, Diwali, anything.
+const CATS = [["action", "Action", 28], ["comedy", "Comedy", 35], ["drama", "Drama", 18], ["family", "Family", 10751], ["thriller", "Thriller", 53],
+  ["animation", "Animation", 16], ["adventure", "Adventure", 12], ["romance", "Romance", 10749], ["scifi", "Sci-Fi", 878], ["horror", "Horror", 27]];
 /* ============================================ */
 
 const IMG = "https://image.tmdb.org/t/p/";
@@ -396,7 +408,7 @@ function renderHome() {
   app.innerHTML = `
   <section class="hero">
     <h1>Pick a movie.<br>Together.</h1>
-    <p class="muted" style="max-width:560px;font-size:18px">Everyone nominates, everyone rates in secret, everyone gets one veto — and the film the group is most excited about wins.</p>
+    <p class="muted" style="max-width:560px;font-size:18px">Everyone nominates, rates, gets one veto, breaks ties together.</p>
     ${DEMO ? `<div class="demo">🧪 <b>Demo mode.</b> Nothing is saved online — open this page in a few tabs to play as different people.</div>` : ""}
   </section>
   <div class="row" style="align-items:stretch">
@@ -476,12 +488,19 @@ function renderNominate(r) {
       <div id="players"></div>
       <div id="invite"></div>
     </div>
+    <div class="card" id="themeCard">
+      <h3>Tonight's categories</h3>
+      <p class="muted small" id="themeHelp"></p>
+      <div class="cats"><span id="catChips" style="display:contents"></span>${amHost(r) ? `<input id="catOther" maxlength="30" placeholder="Other: e.g. a holiday…" enterkeyhint="done" aria-label="Other category">` : ""}</div>
+    </div>
     <div class="card" id="addCard">
       <h3>Your picks <span id="myCount" class="muted"></span></h3>
       <div id="addForm">
       ${TMDB_KEY ? `
         <input id="q" type="search" placeholder="Search for a film…" autocomplete="off" enterkeyhint="search">
-        <div id="sres" class="results-list"></div>` : `
+        <div id="sres" class="results-list"></div>
+        <div id="ideasWrap" hidden><div class="row" style="justify-content:space-between;margin-top:14px"><b id="ideasTitle"></b><button class="btn small ghost" data-act="more-ideas">↻ More ideas</button></div>
+        <div id="ideas" class="results-list"></div></div>` : `
         <p class="muted small">Film search isn't switched on yet (it needs a TMDB key), so type your films in.</p>
         <div class="row"><input id="mTitle" placeholder="Film title" style="flex:3;min-width:200px"><input id="mYear" placeholder="Year" inputmode="numeric" maxlength="4" style="flex:1;min-width:90px"></div>
         <textarea id="mDesc" placeholder="Short description (optional)" style="margin-top:10px"></textarea>
@@ -503,6 +522,7 @@ function renderNominate(r) {
           <button class="btn small" data-act="qr">▦ Show QR code</button></div>
         </div>
       </div></div>` : "";
+  drawTheme(r);
   $("#myCount").textContent = `${mine}/${MAX_PICKS}`;
   $("#addForm").hidden = mine >= MAX_PICKS;
   $("#fullMsg").hidden = mine < MAX_PICKS;
@@ -513,6 +533,68 @@ function renderNominate(r) {
     ${fs.length < 2 ? `<p class="muted small">Need at least 2 films.</p>` : ""}`
     : `<p>⏳ When everyone's added their picks, <b>${hostName(r)}</b> (the host 👑) will lock the shortlist and start the voting.</p>`;
   if (fresh || S.search.length) renderSearch();
+  loadIdeas(r);
+}
+
+// The night's categories: the host toggles them; everyone else sees what was picked.
+const themeOf = r => ({ cats: (r.cats || []).filter(id => CATS.some(c => c[0] === id)), other: String(r.catOther || "").trim() });
+const themeLabel = t => [...CATS.filter(c => t.cats.includes(c[0])).map(c => c[1]), t.other].filter(Boolean).join(" · ");
+function drawTheme(r) {
+  const t = themeOf(r), host = amHost(r);
+  $("#themeHelp").innerHTML = host
+    ? "Optional. Pick any that suit tonight and everyone gets film ideas to match. Use <b>Other</b> for anything else — a holiday, an actor, a mood."
+    : (t.cats.length || t.other ? `Picked by <b>${hostName(r)}</b> 👑. Ideas to match are under the search box.` : `None picked yet — anything goes. <b>${hostName(r)}</b> 👑 can pick some.`);
+  $("#catChips").innerHTML = host
+    ? CATS.map(([id, label]) => `<button class="chip ${t.cats.includes(id) ? "on" : ""}" data-act="cat" data-cat="${id}" aria-pressed="${t.cats.includes(id)}">${label}</button>`).join("")
+    : [...CATS.filter(c => t.cats.includes(c[0])).map(c => c[1]), t.other].filter(Boolean).map(l => `<span class="chip on">${esc(l)}</span>`).join("");
+  const o = $("#catOther");
+  if (o && document.activeElement !== o) { o.value = t.other; o.classList.toggle("on", !!t.other); }
+  $("#themeCard").hidden = !host && !t.cats.length && !t.other && !TMDB_KEY;
+}
+
+// Film ideas for the picked categories, from TMDB "discover". "Other" text is matched to TMDB keywords
+// (e.g. Christmas, Hanukkah); if no keyword matches, it falls back to a plain title search.
+const ideaCache = {};
+let ideaSeq = 0;
+async function fetchIdeas(t, page) {
+  const genres = CATS.filter(c => t.cats.includes(c[0])).map(c => c[2]).join("|");
+  const base = { include_adult: "false", sort_by: "popularity.desc", "vote_count.gte": "50", page: String(page) };
+  if (t.other) {
+    const kw = await tmdb("/search/keyword", { query: t.other });
+    const want = norm(t.other);
+    const ids = (kw.results || []).filter(k => norm(k.name).includes(want) || want.includes(norm(k.name))).slice(0, 6).map(k => k.id).join("|");
+    if (ids) {
+      const kb = { ...base, "vote_count.gte": "10", with_keywords: ids };
+      let list = genres ? (await tmdb("/discover/movie", { ...kb, with_genres: genres })).results || [] : [];
+      // few matches for both? top up with the rest of that keyword's films
+      if (list.length < 8) {
+        const seen = new Set(list.map(m => m.id));
+        list = list.concat(((await tmdb("/discover/movie", kb)).results || []).filter(m => !seen.has(m.id)));
+      }
+      return list;
+    }
+    const d = await tmdb("/search/movie", { query: t.other, include_adult: "false", page: String(page) });
+    return (d.results || []).sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+  }
+  return (await tmdb("/discover/movie", { ...base, with_genres: genres })).results || [];
+}
+async function loadIdeas(r, force) {
+  const wrap = $("#ideasWrap"); if (!wrap) return;
+  const t = themeOf(r), key = t.cats.join(",") + "|" + t.other.toLowerCase();
+  if (!t.cats.length && !t.other) { S.ideas = []; S.ideasKey = ""; wrap.hidden = true; return; }
+  $("#ideasTitle").textContent = "Ideas for " + themeLabel(t);
+  if (S.ideasKey === key && !force) return;
+  if (S.ideasKey !== key) S.ideasPage = 1;
+  S.ideasKey = key;
+  const seq = ++ideaSeq, ck = key + "#" + S.ideasPage;
+  try {
+    ideaCache[ck] ??= fetchIdeas(t, S.ideasPage);
+    const list = await ideaCache[ck];
+    if (seq !== ideaSeq) return;
+    if (!list.length && S.ideasPage > 1) { S.ideasPage = 1; return loadIdeas(r, true); }
+    S.ideas = list.slice(0, 8);
+  } catch (e) { delete ideaCache[ck]; console.warn("ideas", e); S.ideas = []; }
+  renderSearch();
 }
 
 // Full film details (age rating, IMDb/RT/MC scores) for search results, fetched once per film and kept,
@@ -526,7 +608,7 @@ const loadedDetails = {};
 function renderSearch() {
   const box = $("#sres"); if (!box) return;
   const r = S.room, have = new Set(films(r).map(f => f.key));
-  box.innerHTML = S.search.map(m => {
+  const rows = list => list.map(m => {
     const on = have.has("t" + m.id), full = loadedDetails[m.id];
     const quick = { ratings: { tmdb: m.vote_count >= 20 ? Math.round(m.vote_average * 10) / 10 : 0 } };
     return `<div class="sr">${posterHtml({ title: m.title, poster: m.poster_path ? IMG + "w92" + m.poster_path : "" }, "xs")}
@@ -535,9 +617,14 @@ function renderSearch() {
       <div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.overview || "")}</div></div>
       ${on ? `<span class="chip ok">On the list ✓</span>` : `<button class="btn small primary" data-act="add-tmdb" data-id="${m.id}">＋ Add</button>`}</div>`;
   }).join("");
-  for (const m of S.search) {
+  box.innerHTML = rows(S.search);
+  // themed ideas show while the search box is empty
+  const ideas = S.search.length ? [] : (S.ideas || []);
+  const iw = $("#ideasWrap");
+  if (iw) { iw.hidden = !ideas.length; $("#ideas").innerHTML = rows(ideas); }
+  for (const m of [...S.search, ...ideas]) {
     if (loadedDetails[m.id] || detailCache[m.id]) continue;
-    filmDetails(m.id).then(f => { loadedDetails[m.id] = f; if (S.search.some(x => x.id === m.id)) renderSearch(); }).catch(() => {});
+    filmDetails(m.id).then(f => { loadedDetails[m.id] = f; if ([...S.search, ...(S.ideas || [])].some(x => x.id === m.id)) renderSearch(); }).catch(() => {});
   }
 }
 
@@ -723,7 +810,7 @@ function openRoom(code) {
   code = String(code || "").toUpperCase().replace(/[^A-Z]/g, "");
   if (code.length !== 5) return toast("Codes are 5 letters");
   if (S.unsub) S.unsub();
-  Object.assign(S, { code, pid: localStorage.getItem("rc:pid:" + code), room: undefined, editing: false, guest: false, search: [], revealSent: false, hadRoom: false });
+  Object.assign(S, { code, pid: localStorage.getItem("rc:pid:" + code), room: undefined, editing: false, guest: false, search: [], ideas: [], ideasKey: "", ideasPage: 1, revealSent: false, hadRoom: false });
   try { S.draft = JSON.parse(localStorage.getItem("rc:draft:" + code)) || { ratings: {}, veto: null }; } catch { S.draft = { ratings: {}, veto: null }; }
   history.replaceState(null, "", `?night=${code}${DEMO ? "&demo" : ""}`);
   app.dataset.view = ""; app.innerHTML = `<div class="card center muted">Opening movie night ${code}…</div>`;
@@ -816,6 +903,11 @@ const actions = {
     renderSearch();
   },
   "remove-film": el => upd({ ["films." + el.dataset.key]: DEL }),
+  cat(el) {
+    const cur = themeOf(S.room).cats, id = el.dataset.cat;
+    upd({ cats: cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id] });
+  },
+  "more-ideas"() { S.ideasPage = (S.ideasPage || 1) + 1; loadIdeas(S.room, true); },
   "remove-player"(el) {
     const p = S.room.players[el.dataset.pid];
     if (confirm(`Remove ${p.name} from this movie night? Their votes will be removed too (their nominated films stay).`))
@@ -863,13 +955,20 @@ document.addEventListener("click", e => {
   if (HOST_ONLY.has(el.dataset.act) && !amHost(S.room)) return toast(`Only the host (${nameOf(S.room, hostOf(S.room))}) can do that`);
   actions[el.dataset.act]?.(el, e);
 });
-const HOST_ONLY = new Set(["start-voting", "reopen", "force-reveal", "force-runoff", "remove-player", "delete-room"]);
+const HOST_ONLY = new Set(["cat", "start-voting", "reopen", "force-reveal", "force-runoff", "remove-player", "delete-room"]);
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !modal.hidden) closeModal();
   if (e.key !== "Enter") return;
   if (e.target.id === "codeIn") actions["join-code"]();
   if (e.target.id === "nameIn") actions.join();
   if (e.target.id === "mTitle" || e.target.id === "mYear") actions["add-manual"]();
+  if (e.target.id === "catOther") e.target.blur(); // saves via the change event below
+});
+// "Other" category: saved when the host leaves the box or presses Enter
+document.addEventListener("change", e => {
+  if (e.target.id !== "catOther" || !S.room || !amHost(S.room)) return;
+  const v = e.target.value.trim().replace(/\s+/g, " ").slice(0, 30);
+  if (v !== themeOf(S.room).other) upd({ catOther: v });
 });
 let searchT, searchSeq = 0;
 document.addEventListener("input", e => {
@@ -889,8 +988,7 @@ document.addEventListener("input", e => {
 });
 
 /* ---------- start ---------- */
-$("#app-version").textContent = "v" + APP_VERSION;
-// keep the version label just above the voting bar, whatever height the bar wraps to
+$("#app-version").textContent = "v" + APP_VERSION;// keep the version label just above the voting bar, whatever height the bar wraps to
 new ResizeObserver(() => { const b = $(".bar"); if (b) document.body.style.setProperty("--barh", b.offsetHeight + "px"); }).observe(app);
 window.addEventListener("resize", () => { const b = $(".bar"); if (b) document.body.style.setProperty("--barh", b.offsetHeight + "px"); });
 // ?night=CODE (links shared before v1.11 used ?room=CODE, which still works)
