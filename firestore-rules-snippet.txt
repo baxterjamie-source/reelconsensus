@@ -3,7 +3,7 @@
 // next to the other "match" blocks. Do not delete any of the existing rules.
 
     // ---------- Reel Consensus (12 Dec 2026): one doc per movie night, named by its 5-letter room code ----------
-    // read only by exact code, never listed; rooms are never deleted from the page
+    // read only by exact code, never listed; the host can delete a room from the page (v1.9)
     match /reelconsensus_rooms/{code} {
       allow get: if code.matches('^[A-Z]{5}$');
       allow list: if false;
@@ -12,5 +12,5 @@
                     && request.resource.data.phase == 'nominate';
       allow update: if request.resource.data.v == 1
                     && request.resource.data.phase in ['nominate', 'vote'];
-      allow delete: if false;
+      allow delete: if code.matches('^[A-Z]{5}$') && resource.data.v == 1;
     }

@@ -23,7 +23,9 @@ header{display:flex;align-items:center;justify-content:space-between;flex-wrap:w
 .brand{white-space:nowrap}
 .brand .bb{height:30px;width:auto;margin-left:-2px;filter:drop-shadow(0 0 1px #ffffff55)}
 @media (max-width:420px){.brand{font-size:25px;gap:8px}.brand svg{width:27px;height:27px}.brand .bb{height:25px}}
-main{max-width:1100px;margin:0 auto;padding:0 16px 120px}
+main{max-width:1100px;margin:0 auto;padding:0 16px 20px}
+.hostbar{text-align:center;padding:4px 16px 130px}
+.danger-ghost{color:var(--red);border-color:#ef546655}
 h1,h2,h3{font-family:"Bebas Neue",Impact,sans-serif;letter-spacing:.6px;font-weight:400;margin:.15em 0;line-height:1.05}
 h1{font-size:clamp(48px,10vw,92px);color:var(--gold)}
 h2{font-size:32px}
@@ -161,13 +163,14 @@ body:has(.bar) .app-version{bottom:calc(var(--barh,78px) + 6px)}
   <div id="hdr" class="row"></div>
 </header>
 <main id="app"></main>
+<div id="hostbar" class="hostbar"></div>
 <div id="modal" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div class="app-version" id="app-version">v1.8</div>
+<div class="app-version" id="app-version">v1.9</div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, deleteField } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, deleteField } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
 /* ================= SETTINGS ================= */
 const FIREBASE_CONFIG = {
@@ -184,7 +187,7 @@ const TMDB_KEY = "fc8195c892afc259a684dedadf47cd8a";
 // Paste a free OMDb key (omdbapi.com) here to add IMDb, Rotten Tomatoes and Metacritic scores.
 // Without it, films still show the TMDB score, the age rating and a link to their IMDb page.
 const OMDB_KEY = "bbcbf1ac";
-const APP_VERSION = "1.8"; // shown bottom right; bump with each release
+const APP_VERSION = "1.9"; // shown bottom right; bump with each release
 const COLLECTION = "reelconsensus_rooms";
 const MAX_PICKS = 4;
 /* ============================================ */
@@ -206,6 +209,7 @@ function firebaseStore() {
       for (const [k, v] of Object.entries(patch)) p[k] = v === DEL ? deleteField() : v;
       return updateDoc(ref(c), p);
     },
+    remove(c) { return deleteDoc(ref(c)); },
     watch(c, cb, onErr) { return onSnapshot(ref(c), s => cb(s.exists() ? s.data() : null), onErr); }
   };
 }
@@ -229,6 +233,7 @@ function demoStore() {
       }
       write(c, d);
     },
+    async remove(c) { localStorage.removeItem(key(c)); setTimeout(() => emit(c)); bc?.postMessage(c); },
     watch(c, cb) { (subs[c] ??= []).push(cb); setTimeout(() => cb(read(c))); return () => { subs[c] = subs[c].filter(f => f !== cb); }; }
   };
 }
@@ -236,7 +241,7 @@ const store = DEMO ? demoStore() : firebaseStore();
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
-const app = $("#app"), hdr = $("#hdr"), modal = $("#modal");
+const app = $("#app"), hdr = $("#hdr"), modal = $("#modal"), hostbar = $("#hostbar");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const rid = (n = 10) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => "ABCDEFGHJKLMNPQRSTUVWXYZ"[b % 24]).join("");
@@ -262,6 +267,10 @@ const amHost = r => !!S.pid && hostOf(r) === S.pid;
 const hostName = r => esc(nameOf(r, hostOf(r)));
 const isRevealed = r => r.phase === "vote" && (r.revealed || allIn(r)) && Object.keys(r.ballots || {}).length > 0;
 
+function forgetRoom(code) {
+  localStorage.setItem("rc:recent" + (DEMO ? ":demo" : ""), JSON.stringify(getRecent().filter(x => x.code !== code)));
+  for (const k of ["rc:pid:", "rc:host:", "rc:draft:"]) localStorage.removeItem(k + code);
+}
 function getRecent() { try { return JSON.parse(localStorage.getItem("rc:recent" + (DEMO ? ":demo" : "")) || "[]"); } catch { return []; } }
 function addRecent(code, name) { const l = getRecent().filter(x => x.code !== code); l.unshift({ code, name, at: Date.now() }); localStorage.setItem("rc:recent" + (DEMO ? ":demo" : ""), JSON.stringify(l.slice(0, 6))); }
 
@@ -377,6 +386,7 @@ function setView(key, html) { if (app.dataset.view !== key) { app.innerHTML = ht
 /* ---------- screens ---------- */
 function renderHome() {
   if (S.unsub) S.unsub(); S.unsub = null; S.code = null; S.room = undefined; S.guest = false;
+  hostbar.innerHTML = "";
   history.replaceState(null, "", location.pathname + (DEMO ? "?demo" : ""));
   setHeader();
   const recent = getRecent();
@@ -676,8 +686,15 @@ function renderResults(r) {
 function render() {
   const r = S.room;
   setHeader();
+  hostbar.innerHTML = r && amHost(r) ? `<button class="btn small ghost danger-ghost" data-act="delete-room">🗑 Delete this movie night</button>` : "";
   if (r === undefined) return;
-  if (r === null) return setView("nf", `<div class="card narrow center"><h2>Room ${esc(S.code)} not found</h2><p class="muted">Check the code, or start a new movie night.</p><button class="btn primary" data-act="home">Back</button></div>`);
+  if (r === null) {
+    forgetRoom(S.code); // gone from the database, so drop it from "Your recent movie nights" too
+    return setView("nf", S.hadRoom
+      ? `<div class="card narrow center"><div style="font-size:48px">🗑</div><h2>This movie night has been deleted</h2><p class="muted">The host removed room ${esc(S.code)}.</p><button class="btn primary" data-act="home">Back to the start</button></div>`
+      : `<div class="card narrow center"><h2>Room ${esc(S.code)} not found</h2><p class="muted">Check the code, or start a new movie night. It may also have been deleted by its host.</p><button class="btn primary" data-act="home">Back</button></div>`);
+  }
+  S.hadRoom = true;
   if (S.pid && !r.players?.[S.pid]) { localStorage.removeItem("rc:pid:" + S.code); S.pid = null; }
   if (r.phase === "vote" && !r.revealed && !S.revealSent && allIn(r)) { S.revealSent = true; store.update(S.code, { revealed: true }).catch(() => {}); }
   if (!S.pid && !(S.guest && isRevealed(r))) return renderJoin(r);
@@ -692,7 +709,7 @@ function openRoom(code) {
   code = String(code || "").toUpperCase().replace(/[^A-Z]/g, "");
   if (code.length !== 5) return toast("Room codes are 5 letters");
   if (S.unsub) S.unsub();
-  Object.assign(S, { code, pid: localStorage.getItem("rc:pid:" + code), room: undefined, editing: false, guest: false, search: [], revealSent: false });
+  Object.assign(S, { code, pid: localStorage.getItem("rc:pid:" + code), room: undefined, editing: false, guest: false, search: [], revealSent: false, hadRoom: false });
   try { S.draft = JSON.parse(localStorage.getItem("rc:draft:" + code)) || { ratings: {}, veto: null }; } catch { S.draft = { ratings: {}, veto: null }; }
   history.replaceState(null, "", `?room=${code}${DEMO ? "&demo" : ""}`);
   app.dataset.view = ""; app.innerHTML = `<div class="card center muted">Opening room ${code}…</div>`;
@@ -816,6 +833,11 @@ const actions = {
   },
   "force-reveal"() { if (confirm("Reveal the results now? Anyone who hasn't voted will be left out.")) upd({ revealed: true }); },
   runoff: el => upd({ [`runoff.r${el.dataset.round}.${S.pid}`]: el.dataset.key }),
+  async "delete-room"() {
+    if (!confirm(`Delete movie night ${S.code} for everyone? All the films, votes and results will be gone for good.`)) return;
+    try { await store.remove(S.code); toast(`Movie night ${S.code} deleted`); }
+    catch (e) { console.error(e); toast("Couldn't delete it: " + (e.code || e.message)); }
+  },
   "force-runoff"(el) { if (confirm("Close the vote-off with the votes so far?")) upd({ ["forced.r" + el.dataset.round]: true }); }
 };
 
@@ -827,7 +849,7 @@ document.addEventListener("click", e => {
   if (HOST_ONLY.has(el.dataset.act) && !amHost(S.room)) return toast(`Only the host (${nameOf(S.room, hostOf(S.room))}) can do that`);
   actions[el.dataset.act]?.(el, e);
 });
-const HOST_ONLY = new Set(["start-voting", "reopen", "force-reveal", "force-runoff", "remove-player"]);
+const HOST_ONLY = new Set(["start-voting", "reopen", "force-reveal", "force-runoff", "remove-player", "delete-room"]);
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !modal.hidden) closeModal();
   if (e.key !== "Enter") return;
