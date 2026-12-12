@@ -6,8 +6,8 @@ One page (`index.html`), no build step. It's hosted on GitHub Pages, with data i
 
 ## How a movie night runs
 
-1. **Host** opens the site and taps **Start a new movie night**. They get a 5-letter room code.
-2. **Invite** others by tapping the 🎟️ Room button, which copies or shares a link. Each person types their name. Nobody needs an account.
+1. **Host** opens the site and taps **Start a new movie night**. They get a 5-letter code.
+2. **Invite** others by tapping the 🎟️ Code button (copies or shares a link) or the ▦ QR button. Each person types their name. Nobody needs an account.
 3. **Nominate.** Each person adds up to 4 films, and duplicates merge automatically. Anyone can tap **Lock the shortlist & start voting** when everyone's ready.
 4. **Vote & veto.** Each person privately rates every film 1–5 stars and may use their one veto. A single veto knocks a film out.
 5. **Results** appear automatically once everyone has voted. Anyone can also tap **Reveal now** to skip a straggler. The remaining films are ranked by average stars.

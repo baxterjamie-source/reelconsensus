@@ -166,7 +166,7 @@ body:has(.bar) .app-version{bottom:calc(var(--barh,78px) + 6px)}
 <div id="hostbar" class="hostbar"></div>
 <div id="modal" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div class="app-version" id="app-version">v1.10</div>
+<div class="app-version" id="app-version">v1.11</div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
@@ -187,7 +187,7 @@ const TMDB_KEY = "fc8195c892afc259a684dedadf47cd8a";
 // Paste a free OMDb key (omdbapi.com) here to add IMDb, Rotten Tomatoes and Metacritic scores.
 // Without it, films still show the TMDB score, the age rating and a link to their IMDb page.
 const OMDB_KEY = "bbcbf1ac";
-const APP_VERSION = "1.10"; // shown bottom right; bump with each release
+const APP_VERSION = "1.11"; // shown bottom right; bump with each release
 const COLLECTION = "reelconsensus_rooms";
 const MAX_PICKS = 4;
 /* ============================================ */
@@ -249,7 +249,7 @@ const hash = s => { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt
 const seededShuffle = (arr, seed) => { let x = hash(seed) || 1; const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; x >>>= 0; const j = x % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const norm = t => String(t || "").toLowerCase().replace(/^(the|a|an)\s+/, "").replace(/[^a-z0-9]/g, "");
 const fmtAvg = n => (Math.round(n * 100) / 100).toFixed(n % 1 ? (Math.round(n * 100) % 10 ? 2 : 1) : 0);
-const roomUrl = c => `${location.origin}${location.pathname}?room=${c}${DEMO ? "&demo" : ""}`;
+const roomUrl = c => `${location.origin}${location.pathname}?night=${c}${DEMO ? "&demo" : ""}`;
 let toastT;
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600); }
 
@@ -358,13 +358,13 @@ function qrSvg(text) {
   const q = window.qrcode(0, "M"); q.addData(text); q.make();
   const n = q.getModuleCount(), m = 4; let d = ""; // 4-module white border, as the QR standard asks
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
-  return `<svg class="qr" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" role="img" aria-label="QR code for room ${S.code}"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  return `<svg class="qr" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" role="img" aria-label="QR code for movie night ${S.code}"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
 function showQr() {
   const url = roomUrl(S.code);
   modal.innerHTML = `<div class="modal-inner qr-modal"><button class="modal-x" data-act="close-modal" aria-label="Close">✕</button>
     <div class="kicker">Scan to join</div>
-    <h2>Room <span class="code">${S.code}</span></h2>
+    <h2>Movie night <span class="code">${S.code}</span></h2>
     <div class="qr-big">${qrSvg(url) || `<p class="muted">QR code couldn't load — use the link below.</p>`}</div>
     <p class="muted small" style="word-break:break-all">${esc(url)}</p>
     <button class="btn primary" data-act="share">Copy / share link</button></div>`;
@@ -376,9 +376,9 @@ function setHeader() {
   if (!S.code || !r) { hdr.innerHTML = DEMO ? `<span class="chip">Demo mode</span>` : ""; return; }
   const me = r.players?.[S.pid];
   hdr.innerHTML = `${DEMO ? `<span class="chip">Demo</span>` : ""}
-    ${amHost(r) ? `<button class="chip danger-ghost" data-act="delete-room" title="Host only: delete this room for everyone">🗑 Delete this movie night</button>` : ""}
-    <button class="chip" data-act="share" title="Copy invite link">🎟️ Room <b class="code">${S.code}</b> · Invite</button>
-    <button class="chip" data-act="qr" title="Show the room's QR code">▦ QR</button>
+    ${amHost(r) ? `<button class="chip danger-ghost" data-act="delete-room" title="Host only: delete this movie night for everyone">🗑 Delete this movie night</button>` : ""}
+    <button class="chip" data-act="share" title="Copy invite link">🎟️ Code <b class="code">${S.code}</b> · Invite</button>
+    <button class="chip" data-act="qr" title="Show the QR code for this movie night">▦ QR</button>
     ${me ? `<span class="chip me">You: ${esc(me.name)}</span>` : ""}`;
 }
 
@@ -402,12 +402,12 @@ function renderHome() {
   <div class="row" style="align-items:stretch">
     <div class="card" style="flex:1;min-width:min(270px,100%)">
       <h2>Host a movie night</h2>
-      <p class="muted">Get a room code to share with everyone.</p>
+      <p class="muted">Get a code to share with everyone.</p>
       <button class="btn primary big" data-act="create">🎬 Start a new movie night</button>
     </div>
     <div class="card" style="flex:1;min-width:min(270px,100%)">
       <h2>Join one</h2>
-      <p class="muted">Got a code? Pop it in.${recent.length ? ` See also <a href="#recent" data-act="to-recent">Your recent movie nights</a> below.` : ""}</p>
+      <p class="muted">Got a code? Pop it in.${recent.length ? `<span id="seeAlso"> See also <a href="#recent" data-act="to-recent">Your recent movie nights</a> below.</span>` : ""}</p>
       <div class="row"><input id="codeIn" placeholder="e.g. QWXYZ" maxlength="5" autocapitalize="characters" style="flex:1;min-width:140px;text-transform:uppercase;letter-spacing:3px"><button class="btn" data-act="join-code">Join</button></div>
     </div>
   </div>
@@ -422,6 +422,19 @@ function renderHome() {
       <li><b>Vote-off</b><span class="muted">Tied at the top? A head-to-head vote settles it.</span></li>
     </ol>
   </div>`;
+  pruneRecent(recent);
+}
+
+// Drop movie nights from "Your recent movie nights" once they've been deleted (on any device).
+// A failed check (e.g. offline) keeps the entry.
+async function pruneRecent(recent) {
+  const gone = [];
+  await Promise.all(recent.map(x => store.exists(x.code).then(ok => { if (!ok) gone.push(x.code); }).catch(() => {})));
+  if (!gone.length || app.dataset.view !== "home") return;
+  gone.forEach(forgetRoom);
+  const left = getRecent();
+  for (const c of gone) document.querySelector(`#recent [data-code="${c}"]`)?.remove();
+  if (!left.length) { $("#recent")?.remove(); $("#seeAlso")?.remove(); }
 }
 
 function renderJoin(r) {
@@ -432,9 +445,9 @@ function renderJoin(r) {
     setView("join-host", `
     <div class="card narrow center">
       <div style="font-size:54px">🎬</div>
-      <div class="kicker">Room created</div>
+      <div class="kicker">Movie night created</div>
       <h2>Your movie night is ready</h2>
-      <p>Room code <span class="code" style="font-size:34px">${S.code}</span></p>
+      <p>Your code <span class="code" style="font-size:34px">${S.code}</span></p>
       <p class="muted">You're the host. Add your name to get started. On the next screen you'll get a link to invite everyone.</p>
       <label for="nameIn" style="text-align:left">Your name</label>
       <div class="row"><input id="nameIn" maxlength="20" placeholder="e.g. Jamie" autocomplete="given-name" style="flex:1;min-width:180px"><button class="btn primary" data-act="join">Let's go</button></div>
@@ -484,7 +497,7 @@ function renderNominate(r) {
       <div class="invite">
         <button class="qr-small" data-act="qr" title="Show QR code large">${qrSvg(roomUrl(S.code))}</button>
         <div style="flex:1;min-width:200px">
-          <b>📨 Invite everyone.</b> Send them this link, let them scan the QR code, or tell them the room code <b class="code">${S.code}</b>:
+          <b>📨 Invite everyone.</b> Send them this link, let them scan the QR code, or tell them the code <b class="code">${S.code}</b>:
           <div class="row" style="margin-top:8px"><input readonly value="${esc(roomUrl(S.code))}" style="flex:1;min-width:180px;font-size:14px" onclick="this.select()">
           <button class="btn primary small" data-act="share">Copy / share link</button>
           <button class="btn small" data-act="qr">▦ Show QR code</button></div>
@@ -692,8 +705,8 @@ function render() {
   if (r === null) {
     forgetRoom(S.code); // gone from the database, so drop it from "Your recent movie nights" too
     return setView("nf", S.hadRoom
-      ? `<div class="card narrow center"><div style="font-size:48px">🗑</div><h2>This movie night has been deleted</h2><p class="muted">The host removed room ${esc(S.code)}.</p><button class="btn primary" data-act="home">Back to the start</button></div>`
-      : `<div class="card narrow center"><h2>Room ${esc(S.code)} not found</h2><p class="muted">Check the code, or start a new movie night. It may also have been deleted by its host.</p><button class="btn primary" data-act="home">Back</button></div>`);
+      ? `<div class="card narrow center"><div style="font-size:48px">🗑</div><h2>This movie night has been deleted</h2><p class="muted">The host deleted movie night ${esc(S.code)}.</p><button class="btn primary" data-act="home">Back to the start</button></div>`
+      : `<div class="card narrow center"><h2>Movie night ${esc(S.code)} not found</h2><p class="muted">Check the code, or start a new movie night. It may also have been deleted by its host.</p><button class="btn primary" data-act="home">Back</button></div>`);
   }
   S.hadRoom = true;
   if (S.pid && !r.players?.[S.pid]) { localStorage.removeItem("rc:pid:" + S.code); S.pid = null; }
@@ -708,12 +721,12 @@ function render() {
 
 function openRoom(code) {
   code = String(code || "").toUpperCase().replace(/[^A-Z]/g, "");
-  if (code.length !== 5) return toast("Room codes are 5 letters");
+  if (code.length !== 5) return toast("Codes are 5 letters");
   if (S.unsub) S.unsub();
   Object.assign(S, { code, pid: localStorage.getItem("rc:pid:" + code), room: undefined, editing: false, guest: false, search: [], revealSent: false, hadRoom: false });
   try { S.draft = JSON.parse(localStorage.getItem("rc:draft:" + code)) || { ratings: {}, veto: null }; } catch { S.draft = { ratings: {}, veto: null }; }
-  history.replaceState(null, "", `?room=${code}${DEMO ? "&demo" : ""}`);
-  app.dataset.view = ""; app.innerHTML = `<div class="card center muted">Opening room ${code}…</div>`;
+  history.replaceState(null, "", `?night=${code}${DEMO ? "&demo" : ""}`);
+  app.dataset.view = ""; app.innerHTML = `<div class="card center muted">Opening movie night ${code}…</div>`;
   S.unsub = store.watch(code, room => { S.room = room; render(); }, err => {
     console.error(err);
     app.dataset.view = "err";
@@ -763,7 +776,7 @@ const actions = {
       await store.create(code, { v: 1, createdAt: Date.now(), phase: "nominate", players: {}, films: {}, ballots: {}, runoff: {}, forced: {} });
       localStorage.setItem("rc:host:" + code, "1");
       openRoom(code);
-    } catch (e) { console.error(e); toast("Couldn't create a room: " + (e.code || e.message)); el.disabled = false; }
+    } catch (e) { console.error(e); toast("Couldn't start a movie night: " + (e.code || e.message)); el.disabled = false; }
   },
   "join-code": () => openRoom($("#codeIn").value),
   open: el => openRoom(el.dataset.code),
@@ -788,7 +801,7 @@ const actions = {
   guest() { S.guest = true; render(); },
   async share() {
     const url = roomUrl(S.code);
-    if (navigator.share) { try { await navigator.share({ title: "Reel Consensus", text: `Join our movie night — room ${S.code}`, url }); return; } catch { } }
+    if (navigator.share) { try { await navigator.share({ title: "Reel Consensus", text: `Join our movie night — code ${S.code}`, url }); return; } catch { } }
     try { await navigator.clipboard.writeText(url); toast("Invite link copied 📋"); } catch { prompt("Copy this link:", url); }
   },
   "add-manual"() {
@@ -880,7 +893,9 @@ $("#app-version").textContent = "v" + APP_VERSION;
 // keep the version label just above the voting bar, whatever height the bar wraps to
 new ResizeObserver(() => { const b = $(".bar"); if (b) document.body.style.setProperty("--barh", b.offsetHeight + "px"); }).observe(app);
 window.addEventListener("resize", () => { const b = $(".bar"); if (b) document.body.style.setProperty("--barh", b.offsetHeight + "px"); });
-if (params.get("room")) openRoom(params.get("room")); else renderHome();
+// ?night=CODE (links shared before v1.11 used ?room=CODE, which still works)
+const startCode = params.get("night") || params.get("room");
+if (startCode) openRoom(startCode); else renderHome();
 </script>
 </body>
 </html>
