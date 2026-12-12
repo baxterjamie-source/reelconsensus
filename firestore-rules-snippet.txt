@@ -1,0 +1,16 @@
+// Reel Consensus — add this block to the gg-mini-crossword Firestore rules.
+// Paste it INSIDE the existing   match /databases/{database}/documents { ... }   block,
+// next to the other "match" blocks. Do not delete any of the existing rules.
+
+    // ---------- Reel Consensus (12 Dec 2026): one doc per movie night, named by its 5-letter room code ----------
+    // read only by exact code, never listed; rooms are never deleted from the page
+    match /reelconsensus_rooms/{code} {
+      allow get: if code.matches('^[A-Z]{5}$');
+      allow list: if false;
+      allow create: if code.matches('^[A-Z]{5}$')
+                    && request.resource.data.v == 1
+                    && request.resource.data.phase == 'nominate';
+      allow update: if request.resource.data.v == 1
+                    && request.resource.data.phase in ['nominate', 'vote'];
+      allow delete: if false;
+    }
