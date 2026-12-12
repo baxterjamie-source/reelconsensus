@@ -206,7 +206,7 @@ const TMDB_KEY = "fc8195c892afc259a684dedadf47cd8a";
 // Paste a free OMDb key (omdbapi.com) here to add IMDb, Rotten Tomatoes and Metacritic scores.
 // Without it, films still show the TMDB score, the age rating and a link to their IMDb page.
 const OMDB_KEY = "bbcbf1ac";
-const APP_VERSION = "1.14"; // shown bottom right; bump with each release
+const APP_VERSION = "1.15"; // shown bottom right; bump with each release
 const COLLECTION = "reelconsensus_rooms";
 const MAX_PICKS = 4;
 // Categories the host can pick for the night (TMDB genre ids). "Other" is free text — Christmas, Hanukkah, Diwali, anything.
@@ -458,7 +458,7 @@ function renderHome() {
     <ol class="how">
       <li><b>Everyone contributes</b><span class="muted">Each person adds up to ${MAX_PICKS} films.</span></li>
       <li><b>One combined shortlist</b><span class="muted">Duplicates merge, with posters, trailers and descriptions.</span></li>
-      <li><b>Private voting</b><span class="muted">Everyone rates every film out of 5 stars — in secret.</span></li>
+      <li><b>Private voting</b><span class="muted">Everyone rates every film <b style="display:inline;color:var(--gold)">out of 5 stars</b> — in secret.</span></li>
       <li><b>One veto each</b><span class="muted">Use it on any one film. A single veto knocks it out.</span></li>
       <li><b>Find the winner</b><span class="muted">Remaining films are ranked by average enthusiasm.</span></li>
       <li><b>Vote-off</b><span class="muted">Tied at the top? A head-to-head vote settles it.</span></li>
@@ -667,7 +667,7 @@ function renderBallot(r) {
     ${stepper(2)}
     <div class="card">
       <h2>Step 2 · Vote &amp; veto — in secret</h2>
-      <p class="muted">Rate every film out of 5 stars for how much you'd like to watch it tonight. Nobody sees anyone's votes until everyone is done.</p>
+      <p class="muted">Rate every film <b style="color:var(--gold)">out of 5 stars</b> for how much you'd like to watch it tonight. Nobody sees anyone's votes until everyone is done.</p>
       <p class="muted">You also have <b style="color:var(--red)">one veto</b>. Use it on any film you really don't want — one veto knocks it out. You don't have to use it.</p>
       ${amHost(r) && !Object.keys(r.ballots || {}).length ? `<button class="btn small ghost" data-act="reopen">↩ Reopen nominations</button>` : ""}
     </div>
