@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Reel Consensus — winner reveal mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#f6c453;--gold2:#e0a526}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#f4eee6;font-family:system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;background:radial-gradient(120% 80% at 50% 110%,#221a2e 0%,#07060a 60%,#000 100%)}
+
+
+/* ---------- the screen ---------- */
+#screen{position:absolute;inset:0;background:#0c0c0c;overflow:hidden}
+
+/* ---------- black & white countdown leader ---------- */
+#leader{position:absolute;inset:0;container-type:size;background:#8d8d8d;opacity:0;filter:grayscale(1) contrast(1.15)}
+#leader.on{opacity:1;animation:filmflick .1s steps(2) infinite}
+@keyframes filmflick{50%{filter:grayscale(1) contrast(1.15) brightness(1.08)}}
+#leader .frame{position:absolute;inset:-2%}
+#sweep{position:absolute;inset:-50%}
+#leader .hline,#leader .vline{position:absolute;background:#111}
+#leader .hline{left:0;right:0;top:50%;height:max(2px,.5cqmin);transform:translateY(-50%)}
+#leader .vline{top:0;bottom:0;left:50%;width:max(2px,.5cqmin);transform:translateX(-50%)}
+#leader svg.rings{position:absolute;inset:0;width:100%;height:100%}
+#num{position:absolute;inset:0;display:grid;place-items:center;font:900 62cqmin/1 "Arial Black",Impact,Helvetica,sans-serif;color:#111;text-shadow:0 0 1.2cqmin #0006}
+#grain{position:absolute;inset:0;width:100%;height:100%;opacity:.32;mix-blend-mode:overlay;pointer-events:none}
+#scratches{position:absolute;inset:0;pointer-events:none}
+#scratches i{position:absolute;top:0;bottom:0;width:1px;background:#ffffffaa}
+#vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,#000c 100%);pointer-events:none}
+
+/* ---------- the winner ---------- */
+#winner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;padding:4vh 4vw;opacity:0;
+  background:radial-gradient(80% 60% at 50% 45%,#4a3416 0%,#160f1c 60%,#07060a 100%)}
+#winner.on{opacity:1;transition:opacity .25s}
+.kicker{text-transform:uppercase;letter-spacing:.35em;font-weight:700;font-size:clamp(12px,2vmin,16px);color:var(--gold);opacity:0;transform:translateY(8px);transition:all .6s}
+#poster{height:min(56vh,92vw);aspect-ratio:2/3;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,#40304f,#1b1622);box-shadow:0 30px 90px #000c,0 0 0 2px #f6c45355;transform:scale(.85);transition:transform 1.2s cubic-bezier(.2,.8,.2,1)}
+#poster img{width:100%;height:100%;object-fit:cover;display:block}
+#title{font-family:"Bebas Neue",Impact,sans-serif;font-size:clamp(40px,8vmin,84px);line-height:1;color:var(--gold);letter-spacing:.02em;text-align:center;opacity:0;transform:translateY(10px);transition:all .6s;text-shadow:0 4px 30px #000}
+#winner.settled .kicker,#winner.settled #title{opacity:1;transform:none}
+#winner.on #poster{transform:scale(1)}
+
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+
+/* ---------- star + fx ---------- */
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+#bigstar{position:fixed;left:50%;top:46%;width:46vmin;height:46vmin;margin:-23vmin 0 0 -23vmin;opacity:0;pointer-events:none;z-index:6;
+  filter:drop-shadow(0 0 2.5vmin #ffd24a) drop-shadow(0 0 9vmin #f6c453aa)}
+
+/* ---------- mockup controls ---------- */
+#controls{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:10px;z-index:10;opacity:0;transition:opacity .5s}
+#controls.on{opacity:1}
+button{font:600 15px system-ui,sans-serif;border-radius:999px;padding:10px 18px;border:1px solid #f6c45388;background:#1c1622cc;color:#f4eee6;cursor:pointer;backdrop-filter:blur(8px)}
+button.primary{background:var(--gold);color:#2a1a00;border-color:var(--gold)}
+#label{position:fixed;top:10px;left:12px;font-size:12px;color:#ffffff55;z-index:10;letter-spacing:.08em;text-transform:uppercase}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="screen">
+    <div id="leader">
+      <div class="frame">
+        <div id="sweep"></div>
+        <div class="hline"></div><div class="vline"></div>
+        <svg class="rings" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
+          <circle cx="50" cy="50" r="44" fill="none" stroke="#f2f2f2" stroke-width="1.3"/>
+          <circle cx="50" cy="50" r="37" fill="none" stroke="#f2f2f2" stroke-width="1.3"/>
+        </svg>
+        <div id="num">3</div>
+      </div>
+      <div id="scratches"></div>
+      <canvas id="grain" width="192" height="108"></canvas>
+      <div id="vignette"></div>
+    </div>
+    <div id="winner">
+      <div class="kicker">Tonight we're watching</div>
+      <div id="poster"></div>
+      <div id="title">Elf</div>
+    </div>
+    <div id="flash"></div>
+  </div></div>
+
+<canvas id="fx"></canvas>
+<svg id="bigstar" viewBox="-50 -50 100 100" aria-hidden="true">
+  <defs>
+    <radialGradient id="sg" cx="38%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#fffbe3"/>
+      <stop offset=".35" stop-color="#ffe07a"/>
+      <stop offset=".7" stop-color="#f6c453"/>
+      <stop offset="1" stop-color="#c3860e"/>
+    </radialGradient>
+  </defs>
+  <path id="starPath" fill="url(#sg)" stroke="#fff6c4" stroke-width="1.6" stroke-linejoin="round"/>
+</svg>
+
+<div id="label">Mockup · winner reveal</div>
+<div id="controls"><button class="primary" id="replay">↻ Replay</button></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const stage = $("#stage"), screenEl = $("#screen"), leader = $("#leader"), num = $("#num"), sweep = $("#sweep");
+const winner = $("#winner"), flash = $("#flash"), star = $("#bigstar");
+
+/* the 5-point star shape */
+$("#starPath").setAttribute("d", Array.from({ length: 10 }, (_, i) => {
+  const r = i % 2 ? 19 : 47, a = -Math.PI / 2 + i * Math.PI / 5;
+  return (i ? "L" : "M") + (r * Math.cos(a)).toFixed(2) + " " + (r * Math.sin(a)).toFixed(2);
+}).join(" ") + "Z");
+
+/* winner poster (mockup: Elf, from TMDB) */
+fetch("https://api.themoviedb.org/3/movie/10719?api_key=fc8195c892afc259a684dedadf47cd8a")
+  .then(r => r.json()).then(d => { if (d.poster_path) $("#poster").innerHTML = `<img alt="" src="https://image.tmdb.org/t/p/w500${d.poster_path}">`; $("#title").textContent = d.title || "Elf"; })
+  .catch(() => {});
+
+/* ---------- film grain + scratches ---------- */
+const gctx = $("#grain").getContext("2d"), gimg = gctx.createImageData(192, 108);
+function grain() {
+  const d = gimg.data;
+  for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  gctx.putImageData(gimg, 0, 0);
+  const sc = $("#scratches");
+  sc.innerHTML = Math.random() < .5 ? Array.from({ length: 1 + (Math.random() * 2 | 0) }, () => `<i style="left:${Math.random() * 100}%;opacity:${.3 + Math.random() * .6}"></i>`).join("") : "";
+  leader.querySelector(".frame").style.transform = `translate(${(Math.random() - .5) * 0.6}%,${(Math.random() - .5) * 0.8}%)`;
+}
+
+/* ---------- particles: shooting stars & sparkles ---------- */
+const fx = $("#fx"), ctx = fx.getContext("2d");
+let parts = [], last = 0, running = false, starTrail = false, lastStar = null;
+function resize() { const d = devicePixelRatio || 1; fx.width = innerWidth * d; fx.height = innerHeight * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
+addEventListener("resize", resize); resize();
+const GOLDS = ["#fff7d1", "#ffe58a", "#f6c453", "#ffd24a", "#ffffff"];
+function burst(x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 350 + Math.random() * 1100;
+    parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: .9 + Math.random() * 1.1, w: 1 + Math.random() * 2.6, c: GOLDS[i % GOLDS.length], drag: .975, g: 120, trail: .07 });
+  }
+}
+function shootingStar() {
+  const W = innerWidth, H = innerHeight, fromLeft = Math.random() < .5;
+  const x = fromLeft ? -50 : W * (.2 + Math.random() * .8), y = fromLeft ? H * Math.random() * .5 : -50;
+  const sp = 900 + Math.random() * 700, a = (25 + Math.random() * 25) * Math.PI / 180;
+  parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: 1.6, w: 1.6 + Math.random() * 1.4, c: "#fff7d1", drag: 1, g: 0, trail: .12 });
+}
+function tick(t) {
+  const dt = Math.min(.05, (t - (last || t)) / 1000); last = t;
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+  if (starTrail) {
+    const r = star.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (lastStar) {
+      const steps = 8;
+      for (let i = 0; i < steps; i++) {
+        const k = i / steps, x = lastStar.x + (cx - lastStar.x) * k, y = lastStar.y + (cy - lastStar.y) * k;
+        parts.push({ x: x + (Math.random() - .5) * r.width * .25, y: y + (Math.random() - .5) * r.width * .25, vx: (Math.random() - .5) * 60, vy: (Math.random() - .5) * 60, life: 0, max: .5 + Math.random() * .5, w: 2 + Math.random() * 5 * (r.width / 300), c: GOLDS[i % 4], drag: .9, g: 0, trail: .02 });
+      }
+    }
+    lastStar = { x: cx, y: cy };
+  }
+  parts = parts.filter(p => (p.life += dt) < p.max);
+  for (const p of parts) {
+    p.vx *= p.drag; p.vy = p.vy * p.drag + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    const a = 1 - p.life / p.max;
+    ctx.strokeStyle = p.c; ctx.globalAlpha = a; ctx.lineWidth = p.w;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * p.trail, p.y - p.vy * p.trail); ctx.stroke();
+    ctx.globalAlpha = a * .9; ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.w * .8, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;  if (running || parts.length) requestAnimationFrame(tick); else last = 0;
+}
+function startFx() { if (!running) { running = true; requestAnimationFrame(tick); } }
+
+/* ---------- countdown: one number per second with the clock sweep ---------- */
+function countdown(n) {
+  return new Promise(res => {
+    num.textContent = n;
+    const t0 = performance.now();
+    (function step(t) {
+      const k = Math.min(1, (t - t0) / 1000), deg = k * 360;
+      sweep.style.background = `conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,.28) 0deg ${deg}deg, rgba(0,0,0,.30) ${deg}deg 360deg)`;
+      if (k < 1) requestAnimationFrame(step); else res();
+    })(t0);
+  });
+}
+
+/* ---------- the whole sequence ---------- */
+let playing = false;
+async function play() {
+  if (playing) return; playing = true;
+  // reset
+  $("#controls").classList.remove("on");
+  winner.classList.remove("on", "settled"); leader.classList.remove("on");
+  star.getAnimations().forEach(a => a.cancel()); star.style.opacity = 0;
+  parts = []; starTrail = false; lastStar = null;
+  startFx();
+
+  // 1. the old film flickers on, filling the screen
+  await sleep(400);
+  for (const on of [1, 0, 1, 0, 1]) { leader.classList.toggle("on", !!on); await sleep(70 + Math.random() * 60); }
+  const tick3 = setInterval(grain, 55); grain();
+
+  // 2. black & white countdown 3 · 2 · 1 with the clock sweep
+  await countdown(3); await countdown(2); await countdown(1);
+  clearInterval(tick3);
+
+  // 3. white flash → the winning film, with an explosion of shooting stars
+  flash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, easing: "ease-out" });
+  leader.classList.remove("on"); winner.classList.add("on");
+  const pr = $("#poster").getBoundingClientRect();
+  burst(pr.left + pr.width / 2, pr.top + pr.height / 2, 220);
+  setTimeout(() => burst(pr.left + pr.width / 2, pr.top + pr.height * .35, 90), 250);
+  const ambient = setInterval(shootingStar, 380);
+  await sleep(350);
+
+  // 4. a big gold star flies out of the background (top left) into the foreground
+  const enter = star.animate([
+    { transform: "translate(-46vw,-44vh) scale(.06) rotate(-260deg)", opacity: 0 },
+    { opacity: 1, offset: .15 },
+    { transform: "translate(0,0) scale(1.12) rotate(10deg)", opacity: 1, offset: .82 },
+    { transform: "translate(0,0) scale(1) rotate(0deg)", opacity: 1 }
+  ], { duration: 1500, easing: "cubic-bezier(.25,.7,.2,1)", fill: "forwards" });
+  await sleep(400); starTrail = true;
+  await enter.finished; starTrail = false; lastStar = null;
+  winner.classList.add("settled");
+
+  // 5. it hangs there, glowing, for 3 seconds
+  const hold = star.animate([
+    { transform: "scale(1) rotate(0deg)", filter: "drop-shadow(0 0 2.5vmin #ffd24a) drop-shadow(0 0 9vmin #f6c453aa)" },
+    { transform: "scale(1.06) rotate(4deg)", filter: "drop-shadow(0 0 4vmin #fff1a8) drop-shadow(0 0 14vmin #f6c453dd)" },
+    { transform: "scale(1) rotate(0deg)", filter: "drop-shadow(0 0 2.5vmin #ffd24a) drop-shadow(0 0 9vmin #f6c453aa)" }
+  ], { duration: 1000, iterations: 3, easing: "ease-in-out" });
+  await hold.finished;
+
+  // 6. …then streaks away like a shooting star
+  starTrail = true;
+  const exit = star.animate([
+    { transform: "translate(0,0) scale(1) rotate(0deg)", opacity: 1 },
+    { transform: "translate(-3vw,-2vh) scale(1.05) rotate(-8deg)", opacity: 1, offset: .15 },
+    { transform: "translate(72vw,62vh) scale(.12) rotate(140deg)", opacity: 0 }
+  ], { duration: 850, easing: "cubic-bezier(.6,0,.9,.4)", fill: "forwards" });
+  await exit.finished; starTrail = false; lastStar = null;
+  clearInterval(ambient);
+  await sleep(800);
+  running = false;
+  $("#controls").classList.add("on");
+  playing = false;
+}
+$("#replay").onclick = play;
+addEventListener("load", () => setTimeout(play, 300));
+</script>
+</body>
+</html>
