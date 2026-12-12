@@ -25,7 +25,7 @@ header{display:flex;align-items:center;justify-content:space-between;flex-wrap:w
 @media (max-width:420px){.brand{font-size:25px;gap:8px}.brand svg{width:27px;height:27px}.brand .bb{height:25px}}
 main{max-width:1100px;margin:0 auto;padding:0 16px 20px}
 .hostbar{text-align:center;padding:4px 16px 130px}
-.danger-ghost{color:var(--red);border-color:#ef546655}
+.btn.danger-ghost,.chip.danger-ghost{color:var(--red);border-color:#ef546677}
 h1,h2,h3{font-family:"Bebas Neue",Impact,sans-serif;letter-spacing:.6px;font-weight:400;margin:.15em 0;line-height:1.05}
 h1{font-size:clamp(48px,10vw,92px);color:var(--gold)}
 h2{font-size:32px}
@@ -166,7 +166,7 @@ body:has(.bar) .app-version{bottom:calc(var(--barh,78px) + 6px)}
 <div id="hostbar" class="hostbar"></div>
 <div id="modal" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div class="app-version" id="app-version">v1.9</div>
+<div class="app-version" id="app-version">v1.10</div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
@@ -187,7 +187,7 @@ const TMDB_KEY = "fc8195c892afc259a684dedadf47cd8a";
 // Paste a free OMDb key (omdbapi.com) here to add IMDb, Rotten Tomatoes and Metacritic scores.
 // Without it, films still show the TMDB score, the age rating and a link to their IMDb page.
 const OMDB_KEY = "bbcbf1ac";
-const APP_VERSION = "1.9"; // shown bottom right; bump with each release
+const APP_VERSION = "1.10"; // shown bottom right; bump with each release
 const COLLECTION = "reelconsensus_rooms";
 const MAX_PICKS = 4;
 /* ============================================ */
@@ -376,6 +376,7 @@ function setHeader() {
   if (!S.code || !r) { hdr.innerHTML = DEMO ? `<span class="chip">Demo mode</span>` : ""; return; }
   const me = r.players?.[S.pid];
   hdr.innerHTML = `${DEMO ? `<span class="chip">Demo</span>` : ""}
+    ${amHost(r) ? `<button class="chip danger-ghost" data-act="delete-room" title="Host only: delete this room for everyone">🗑 Delete this movie night</button>` : ""}
     <button class="chip" data-act="share" title="Copy invite link">🎟️ Room <b class="code">${S.code}</b> · Invite</button>
     <button class="chip" data-act="qr" title="Show the room's QR code">▦ QR</button>
     ${me ? `<span class="chip me">You: ${esc(me.name)}</span>` : ""}`;
