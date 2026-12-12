@@ -19,6 +19,9 @@ a{color:var(--gold)}
 header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 18px;max-width:1100px;margin:0 auto;gap:10px}
 .brand{font-family:"Bebas Neue",Impact,sans-serif;font-size:30px;letter-spacing:1px;color:var(--gold);text-decoration:none;display:flex;align-items:center;gap:10px;line-height:1}
 .brand svg{width:32px;height:32px}
+.brand{white-space:nowrap}
+.brand .bb{height:30px;width:auto;margin-left:-2px;filter:drop-shadow(0 0 1px #ffffff55)}
+@media (max-width:420px){.brand{font-size:25px;gap:8px}.brand svg{width:27px;height:27px}.brand .bb{height:25px}}
 main{max-width:1100px;margin:0 auto;padding:0 16px 120px}
 h1,h2,h3{font-family:"Bebas Neue",Impact,sans-serif;letter-spacing:.6px;font-weight:400;margin:.15em 0;line-height:1.05}
 h1{font-size:clamp(48px,10vw,92px);color:var(--gold)}
@@ -133,6 +136,7 @@ button.chip{cursor:pointer;font:inherit;font-size:14px}
   <a class="brand" href="#" data-act="home" aria-label="Reel Consensus home">
     <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="#f6c453" stroke-width="5"/><circle cx="32" cy="32" r="5" fill="#f6c453"/><g fill="#f6c453"><circle cx="32" cy="16" r="7"/><circle cx="47.2" cy="27" r="7"/><circle cx="41.4" cy="45" r="7"/><circle cx="22.6" cy="45" r="7"/><circle cx="16.8" cy="27" r="7"/></g></svg>
     Reel Consensus
+    <img class="bb" src="images/bb-logo-small.png" alt="B&amp;B Construction" width="200" height="134">
   </a>
   <div id="hdr" class="row"></div>
 </header>
