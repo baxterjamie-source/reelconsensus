@@ -24,6 +24,12 @@ header{display:flex;align-items:center;justify-content:space-between;flex-wrap:w
 .brand .bb{height:30px;width:auto;margin-left:-2px;filter:drop-shadow(0 0 1px #ffffff55)}
 @media (max-width:420px){.brand{font-size:25px;gap:8px}.brand svg{width:27px;height:27px}.brand .bb{height:25px}}
 main{max-width:1100px;margin:0 auto;padding:0 16px 20px}
+.themebar{max-width:1100px;margin:0 auto;padding:0 16px}
+.themebar:empty{display:none}
+.theme-card{background:radial-gradient(500px 160px at 20% 0%,#4a3416,transparent),var(--card);border:1px solid var(--gold);border-radius:var(--radius);padding:14px 18px;margin:4px 0 0}
+.theme-card .theme{font-family:"Bebas Neue",Impact,sans-serif;font-size:clamp(30px,7vw,46px);color:var(--gold);letter-spacing:.6px;line-height:1.05;word-break:break-word}
+.theme-card .kicker{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.theme-card .kicker button{font-size:12px;letter-spacing:0;text-transform:none;white-space:nowrap;flex:none;padding:3px 10px}
 .hostbar{text-align:center;padding:4px 16px 130px}
 .btn.danger-ghost,.chip.danger-ghost{color:var(--red);border-color:#ef546677}
 h1,h2,h3{font-family:"Bebas Neue",Impact,sans-serif;letter-spacing:.6px;font-weight:400;margin:.15em 0;line-height:1.05}
@@ -171,6 +177,7 @@ body:has(.bar) .app-version{bottom:calc(var(--barh,78px) + 6px)}
   </a>
   <div id="hdr" class="row"></div>
 </header>
+<div id="themebar" class="themebar"></div>
 <main id="app"></main>
 <div id="hostbar" class="hostbar"></div>
 <div id="modal" hidden></div>
@@ -196,7 +203,7 @@ const TMDB_KEY = "fc8195c892afc259a684dedadf47cd8a";
 // Paste a free OMDb key (omdbapi.com) here to add IMDb, Rotten Tomatoes and Metacritic scores.
 // Without it, films still show the TMDB score, the age rating and a link to their IMDb page.
 const OMDB_KEY = "bbcbf1ac";
-const APP_VERSION = "1.12"; // shown bottom right; bump with each release
+const APP_VERSION = "1.13"; // shown bottom right; bump with each release
 const COLLECTION = "reelconsensus_rooms";
 const MAX_PICKS = 4;
 // Categories the host can pick for the night (TMDB genre ids). "Other" is free text — Christmas, Hanukkah, Diwali, anything.
@@ -394,12 +401,31 @@ function setHeader() {
     ${me ? `<span class="chip me">You: ${esc(me.name)}</span>` : ""}`;
 }
 
+// "Tonight's Movie Theme": the host types it once and sends it; then everyone sees it at the top of every screen.
+function drawThemeBar(r) {
+  const bar = $("#themebar");
+  if (!r || !S.code) { bar.innerHTML = ""; bar.dataset.k = ""; return; }
+  const theme = String(r.theme || "").trim(), host = amHost(r);
+  const editing = host && (!theme || S.themeEdit);
+  const k = editing ? "edit" : theme ? "show:" + theme + ":" + host : "";
+  if (bar.dataset.k === k) return; // don't wipe the box while someone is typing
+  bar.dataset.k = k;
+  bar.innerHTML = editing ? `<div class="theme-card">
+      <div class="kicker">Tonight's Movie Theme</div>
+      <p class="muted small" style="margin:4px 0 8px">Optional. Give the night a theme and everyone will see it.</p>
+      <div class="row"><input id="themeIn" maxlength="60" placeholder="e.g. Cosy holiday classics" enterkeyhint="send" value="${esc(theme)}" style="flex:1;min-width:180px">
+      <button class="btn primary" data-act="set-theme">Send</button>${theme ? `<button class="btn ghost" data-act="cancel-theme">Cancel</button>` : ""}</div></div>`
+    : theme ? `<div class="theme-card"><div class="kicker">Tonight's Movie Theme${host ? `<button class="chip" data-act="edit-theme">✎ Change</button>` : ""}</div>
+      <div class="theme">${esc(theme)}</div></div>` : "";
+}
+
 function setView(key, html) { if (app.dataset.view !== key) { app.innerHTML = html; app.dataset.view = key; window.scrollTo(0, 0); return true; } return false; }
 
 /* ---------- screens ---------- */
 function renderHome() {
   if (S.unsub) S.unsub(); S.unsub = null; S.code = null; S.room = undefined; S.guest = false;
   hostbar.innerHTML = "";
+  drawThemeBar(null);
   history.replaceState(null, "", location.pathname + (DEMO ? "?demo" : ""));
   setHeader();
   const recent = getRecent();
@@ -489,7 +515,7 @@ function renderNominate(r) {
       <div id="invite"></div>
     </div>
     <div class="card" id="themeCard">
-      <h3>Tonight's categories</h3>
+      <h3>Categories Helper</h3>
       <p class="muted small" id="themeHelp"></p>
       <div class="cats"><span id="catChips" style="display:contents"></span>${amHost(r) ? `<input id="catOther" maxlength="30" placeholder="Other: e.g. a holiday…" enterkeyhint="done" aria-label="Other category">` : ""}</div>
     </div>
@@ -542,7 +568,7 @@ const themeLabel = t => [...CATS.filter(c => t.cats.includes(c[0])).map(c => c[1
 function drawTheme(r) {
   const t = themeOf(r), host = amHost(r);
   $("#themeHelp").innerHTML = host
-    ? "Optional. Pick any that suit tonight and everyone gets film ideas to match. Use <b>Other</b> for anything else — a holiday, an actor, a mood."
+    ? "Optional, to get everyone started. Pick any that suit tonight and everyone gets film ideas to match. Use <b>Other</b> for anything else — a holiday, an actor, a mood."
     : (t.cats.length || t.other ? `Picked by <b>${hostName(r)}</b> 👑. Ideas to match are under the search box.` : `None picked yet — anything goes. <b>${hostName(r)}</b> 👑 can pick some.`);
   $("#catChips").innerHTML = host
     ? CATS.map(([id, label]) => `<button class="chip ${t.cats.includes(id) ? "on" : ""}" data-act="cat" data-cat="${id}" aria-pressed="${t.cats.includes(id)}">${label}</button>`).join("")
@@ -788,6 +814,7 @@ function render() {
   const r = S.room;
   setHeader();
   hostbar.innerHTML = r && amHost(r) ? `<button class="btn small ghost danger-ghost" data-act="delete-room">🗑 Delete this movie night</button>` : "";
+  drawThemeBar(r);
   if (r === undefined) return;
   if (r === null) {
     forgetRoom(S.code); // gone from the database, so drop it from "Your recent movie nights" too
@@ -810,7 +837,7 @@ function openRoom(code) {
   code = String(code || "").toUpperCase().replace(/[^A-Z]/g, "");
   if (code.length !== 5) return toast("Codes are 5 letters");
   if (S.unsub) S.unsub();
-  Object.assign(S, { code, pid: localStorage.getItem("rc:pid:" + code), room: undefined, editing: false, guest: false, search: [], ideas: [], ideasKey: "", ideasPage: 1, revealSent: false, hadRoom: false });
+  Object.assign(S, { code, pid: localStorage.getItem("rc:pid:" + code), room: undefined, editing: false, guest: false, search: [], ideas: [], ideasKey: "", ideasPage: 1, themeEdit: false, revealSent: false, hadRoom: false });
   try { S.draft = JSON.parse(localStorage.getItem("rc:draft:" + code)) || { ratings: {}, veto: null }; } catch { S.draft = { ratings: {}, veto: null }; }
   history.replaceState(null, "", `?night=${code}${DEMO ? "&demo" : ""}`);
   app.dataset.view = ""; app.innerHTML = `<div class="card center muted">Opening movie night ${code}…</div>`;
@@ -907,6 +934,15 @@ const actions = {
     const cur = themeOf(S.room).cats, id = el.dataset.cat;
     upd({ cats: cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id] });
   },
+  async "set-theme"() {
+    const v = ($("#themeIn")?.value || "").trim().replace(/\s+/g, " ").slice(0, 60);
+    if (!v) return toast("Type a theme first");
+    S.themeEdit = false;
+    await upd({ theme: v });
+    drawThemeBar(S.room);
+  },
+  "edit-theme"() { S.themeEdit = true; drawThemeBar(S.room); $("#themeIn")?.focus(); },
+  "cancel-theme"() { S.themeEdit = false; drawThemeBar(S.room); },
   "more-ideas"() { S.ideasPage = (S.ideasPage || 1) + 1; loadIdeas(S.room, true); },
   "remove-player"(el) {
     const p = S.room.players[el.dataset.pid];
@@ -955,13 +991,14 @@ document.addEventListener("click", e => {
   if (HOST_ONLY.has(el.dataset.act) && !amHost(S.room)) return toast(`Only the host (${nameOf(S.room, hostOf(S.room))}) can do that`);
   actions[el.dataset.act]?.(el, e);
 });
-const HOST_ONLY = new Set(["cat", "start-voting", "reopen", "force-reveal", "force-runoff", "remove-player", "delete-room"]);
+const HOST_ONLY = new Set(["cat", "set-theme", "edit-theme","start-voting", "reopen", "force-reveal", "force-runoff", "remove-player", "delete-room"]);
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !modal.hidden) closeModal();
   if (e.key !== "Enter") return;
   if (e.target.id === "codeIn") actions["join-code"]();
   if (e.target.id === "nameIn") actions.join();
   if (e.target.id === "mTitle" || e.target.id === "mYear") actions["add-manual"]();
+  if (e.target.id === "themeIn") actions["set-theme"]();
   if (e.target.id === "catOther") e.target.blur(); // saves via the change event below
 });
 // "Other" category: saved when the host leaves the box or presses Enter
