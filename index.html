@@ -72,6 +72,12 @@ button.chip{cursor:pointer;font:inherit;font-size:14px}
 .ov{font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;margin:0}
 .ov.open{-webkit-line-clamp:unset;display:block}
 .mt-auto{margin-top:auto;padding-top:6px}
+.ratings{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0}
+.rt{font-size:11px;font-weight:700;line-height:1;padding:4px 7px;border-radius:6px;background:#0c0a0f;border:1px solid var(--line);color:var(--text);text-decoration:none;white-space:nowrap}
+.rt.imdb{background:#f5c518;border-color:#f5c518;color:#000}
+.rt.cert{border-color:var(--muted);color:var(--muted)}
+.rt.tmdb{color:#90cea1}
+.winner .ratings .rt{font-size:13px;padding:5px 9px}
 .results-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .sr{display:flex;gap:12px;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px}
 .sr .grow{flex:1;min-width:0}
@@ -160,6 +166,9 @@ const FIREBASE_CONFIG = {
 // Paste your TMDB "API Key" (v3) or "API Read Access Token" here to switch on
 // movie search with posters, descriptions and trailers. Leave "" to type films in by hand.
 const TMDB_KEY = "fc8195c892afc259a684dedadf47cd8a";
+// Paste a free OMDb key (omdbapi.com) here to add IMDb, Rotten Tomatoes and Metacritic scores.
+// Without it, films still show the TMDB score, the age rating and a link to their IMDb page.
+const OMDB_KEY = "";
 const COLLECTION = "reelconsensus_rooms";
 const MAX_PICKS = 4;
 /* ============================================ */
@@ -246,14 +255,35 @@ async function tmdb(path, q = {}) {
   return res.json();
 }
 async function tmdbFilm(id) {
-  const d = await tmdb(`/movie/${id}`, { append_to_response: "videos" });
+  const d = await tmdb(`/movie/${id}`, { append_to_response: "videos,release_dates" });
   const v = (d.videos?.results || []).filter(x => x.site === "YouTube");
   const tr = v.find(x => x.type === "Trailer" && x.official) || v.find(x => x.type === "Trailer") || v.find(x => x.type === "Teaser") || v[0];
-  return {
+  // age rating: US first, then Canada, then UK
+  let cert = "";
+  for (const cc of ["US", "CA", "GB"]) {
+    const rel = (d.release_dates?.results || []).find(x => x.iso_3166_1 === cc);
+    cert = (rel?.release_dates || []).map(x => x.certification).find(Boolean) || "";
+    if (cert) break;
+  }
+  const film = {
     key: "t" + d.id, tmdbId: d.id, title: d.title || "Untitled", year: (d.release_date || "").slice(0, 4),
     overview: d.overview || "", poster: d.poster_path ? IMG + "w342" + d.poster_path : "",
-    trailer: tr?.key || "", runtime: d.runtime || 0, genres: (d.genres || []).map(g => g.name).slice(0, 3)
+    trailer: tr?.key || "", runtime: d.runtime || 0, genres: (d.genres || []).map(g => g.name).slice(0, 3),
+    imdbId: /^tt\d+$/.test(d.imdb_id || "") ? d.imdb_id : "",
+    ratings: { tmdb: d.vote_count >= 20 ? Math.round(d.vote_average * 10) / 10 : 0, cert, imdb: "", rt: "", mc: "" }
   };
+  if (OMDB_KEY && film.imdbId) {
+    try { Object.assign(film.ratings, await omdbRatings(film.imdbId)); } catch (e) { console.warn("OMDb", e); }
+  }
+  return film;
+}
+async function omdbRatings(imdbId) {
+  const res = await fetch(`https://www.omdbapi.com/?apikey=${encodeURIComponent(OMDB_KEY)}&i=${imdbId}`);
+  const o = await res.json();
+  if (o.Response !== "True") throw new Error(o.Error || "OMDb error");
+  const val = src => (o.Ratings || []).find(x => x.Source === src)?.Value || "";
+  const ok = s => s && s !== "N/A" ? s : "";
+  return { imdb: ok(o.imdbRating), rt: val("Rotten Tomatoes"), mc: val("Metacritic").replace("/100", "") };
 }
 
 /* ---------- shared bits of UI ---------- */
@@ -261,11 +291,22 @@ const stepper = n => `<ol class="steps">${["Nominate", "Vote & veto", "Results"]
 const posterHtml = (f, cls = "") => `<div class="poster ${cls}">${f.poster ? `<img src="${esc(f.poster)}" alt="" loading="lazy">` : `<span>${esc(f.title)}</span>`}</div>`;
 const metaLine = f => [f.year, f.runtime ? `${Math.floor(f.runtime / 60)}h ${f.runtime % 60}m` : "", (f.genres || []).join(", ")].filter(Boolean).join(" · ");
 const trailerBtn = f => `<button class="btn small" data-act="trailer" data-key="${f.key}">▶ Trailer</button>`;
+function ratingsHtml(f) {
+  const r = f.ratings || {}, out = [];
+  if (r.cert) out.push(`<span class="rt cert" title="Age rating">${esc(r.cert)}</span>`);
+  const imdbUrl = f.imdbId ? `https://www.imdb.com/title/${f.imdbId}/` : "";
+  if (imdbUrl) out.push(`<a class="rt imdb" href="${imdbUrl}" target="_blank" rel="noopener" title="IMDb rating — opens IMDb">IMDb${r.imdb ? ` ${esc(r.imdb)}` : " ↗"}</a>`);
+  if (r.rt) out.push(`<span class="rt tomato" title="Rotten Tomatoes critics">🍅 ${esc(r.rt)}</span>`);
+  if (r.mc) out.push(`<span class="rt mc" title="Metacritic">MC ${esc(r.mc)}</span>`);
+  if (r.tmdb) out.push(`<span class="rt tmdb" title="TMDB user score">TMDB ${r.tmdb.toFixed(1)}</span>`);
+  return out.length ? `<div class="ratings">${out.join("")}</div>` : "";
+}
 
 function filmCard(f, r) {
   const mine = f.addedBy === S.pid;
   return `<div class="film">${mine ? `<span class="tag">Your pick</span>` : ""}${posterHtml(f)}
     <div class="body"><strong>${esc(f.title)}</strong><span class="muted small">${esc(metaLine(f))}</span>
+    ${ratingsHtml(f)}
     ${f.overview ? `<p class="ov" data-act="ov" title="Tap to read more">${esc(f.overview)}</p>` : ""}
     <div class="row mt-auto">${trailerBtn(f)}${mine && r.phase === "nominate" ? `<button class="btn small ghost" data-act="remove-film" data-key="${f.key}">Remove</button>` : ""}</div></div></div>`;
 }
@@ -439,6 +480,7 @@ function drawBallot(r) {
       <div class="grow">
         <h3>${esc(f.title)} <span class="muted" style="font-size:18px">${esc(f.year || "")}</span></h3>
         <span class="muted small">${esc([f.runtime ? `${Math.floor(f.runtime / 60)}h ${f.runtime % 60}m` : "", (f.genres || []).join(", ")].filter(Boolean).join(" · "))}</span>
+        ${ratingsHtml(f)}
         ${f.overview ? `<p class="ov" data-act="ov">${esc(f.overview)}</p>` : ""}
         <div class="row">${trailerBtn(f)}</div>
         <div class="stars ${v ? "off" : ""}" role="radiogroup" aria-label="Rate ${esc(f.title)}">${[1, 2, 3, 4, 5].map(i => `<button class="${i <= n ? "on" : ""}" data-act="star" data-key="${f.key}" data-n="${i}" aria-label="${i} star${i > 1 ? "s" : ""}">★</button>`).join("")}</div>
@@ -538,6 +580,7 @@ function renderResults(r) {
         <div class="kicker">Tonight we're watching</div>
         <h1>${esc(w.title)}</h1>
         <p class="muted">${esc(metaLine(w))}</p>
+        ${ratingsHtml(w)}
         <p class="score" style="font-size:20px">★ ${fmtAvg(wr.avg)} average · ${wr.fives} five-star vote${wr.fives === 1 ? "" : "s"}</p>
         ${how ? `<p>${how}</p>` : ""}
         ${w.overview ? `<p class="muted">${esc(w.overview)}</p>` : ""}
