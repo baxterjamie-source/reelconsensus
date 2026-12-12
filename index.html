@@ -333,10 +333,25 @@ function renderHome() {
 function renderJoin(r) {
   const ps = players(r);
   const closed = isRevealed(r);
+  const host = !ps.length && !closed && localStorage.getItem("rc:host:" + S.code);
+  if (host) {
+    setView("join-host", `
+    <div class="card narrow center">
+      <div style="font-size:54px">🎬</div>
+      <div class="kicker">Room created</div>
+      <h2>Your movie night is ready</h2>
+      <p>Room code <span class="code" style="font-size:34px">${S.code}</span></p>
+      <p class="muted">You're the host. Add your name to get started. On the next screen you'll get a link to invite everyone.</p>
+      <label for="nameIn" style="text-align:left">Your name</label>
+      <div class="row"><input id="nameIn" maxlength="20" placeholder="e.g. Jamie" autocomplete="given-name" style="flex:1;min-width:180px"><button class="btn primary" data-act="join">Let's go</button></div>
+    </div>`);
+    $("#nameIn")?.focus();
+    return;
+  }
   setView("join" + closed, `
   <div class="card narrow">
     <h2>Join movie night <span class="code">${S.code}</span></h2>
-    ${closed ? `<p>Voting has finished for this one.</p><button class="btn primary" data-act="guest">See the results</button>` : `
+    ${closed ?`<p>Voting has finished for this one.</p><button class="btn primary" data-act="guest">See the results</button>` : `
       ${ps.length ? `<p class="muted">Already joined on another device? Tap your name:</p><div class="row">${ps.map(([pid, p]) => `<button class="chip" data-act="rejoin" data-pid="${pid}">${esc(p.name)}</button>`).join("")}</div><hr style="border:0;border-top:1px solid var(--line);margin:16px 0">` : ""}
       <label for="nameIn">${ps.length ? "New here? " : ""}What's your name?</label>
       <div class="row"><input id="nameIn" maxlength="20" placeholder="e.g. Grandma" autocomplete="given-name" style="flex:1;min-width:180px"><button class="btn primary" data-act="join">Join</button></div>
@@ -352,6 +367,7 @@ function renderNominate(r) {
       <h2>Step 1 · Nominate</h2>
       <p class="muted">Everyone adds up to ${MAX_PICKS} films. If two people pick the same film it only appears once.</p>
       <div id="players"></div>
+      <div id="invite"></div>
     </div>
     <div class="card" id="addCard">
       <h3>Your picks <span id="myCount" class="muted"></span></h3>
@@ -370,6 +386,10 @@ function renderNominate(r) {
     <div class="card center" id="startCard"></div>`);
   const fs = films(r), mine = myPicks(r).length;
   $("#players").innerHTML = playerChips(r, "nominate");
+  $("#invite").innerHTML = players(r).length < 2 ? `<div class="demo" style="margin-top:14px">
+      <b>📨 Invite everyone.</b> Send them this link, or tell them the room code <b class="code">${S.code}</b>:
+      <div class="row" style="margin-top:8px"><input readonly value="${esc(roomUrl(S.code))}" style="flex:1;min-width:200px;font-size:14px" onclick="this.select()">
+      <button class="btn primary small" data-act="share">Copy / share link</button></div></div>` : "";
   $("#myCount").textContent = `${mine}/${MAX_PICKS}`;
   $("#addForm").hidden = mine >= MAX_PICKS;
   $("#fullMsg").hidden = mine < MAX_PICKS;
@@ -616,6 +636,7 @@ const actions = {
     try {
       let code; do { code = newCode(); } while (await store.exists(code));
       await store.create(code, { v: 1, createdAt: Date.now(), phase: "nominate", players: {}, films: {}, ballots: {}, runoff: {}, forced: {} });
+      localStorage.setItem("rc:host:" + code, "1");
       openRoom(code);
     } catch (e) { console.error(e); toast("Couldn't create a room: " + (e.code || e.message)); el.disabled = false; }
   },
