@@ -298,6 +298,7 @@ function renderHome() {
   history.replaceState(null, "", location.pathname + (DEMO ? "?demo" : ""));
   setHeader();
   const recent = getRecent();
+  window.scrollTo(0, 0);
   app.dataset.view = "home";
   app.innerHTML = `
   <section class="hero">
@@ -306,18 +307,18 @@ function renderHome() {
     ${DEMO ? `<div class="demo">🧪 <b>Demo mode.</b> Nothing is saved online — open this page in a few tabs to play as different people.</div>` : ""}
   </section>
   <div class="row" style="align-items:stretch">
-    <div class="card" style="flex:1;min-width:270px">
+    <div class="card" style="flex:1;min-width:min(270px,100%)">
       <h2>Host a movie night</h2>
       <p class="muted">Get a room code to share with everyone.</p>
       <button class="btn primary big" data-act="create">🎬 Start a new movie night</button>
     </div>
-    <div class="card" style="flex:1;min-width:270px">
+    <div class="card" style="flex:1;min-width:min(270px,100%)">
       <h2>Join one</h2>
-      <p class="muted">Got a code? Pop it in.</p>
+      <p class="muted">Got a code? Pop it in.${recent.length ? ` See also <a href="#recent" data-act="to-recent">Your recent movie nights</a> below.` : ""}</p>
       <div class="row"><input id="codeIn" placeholder="e.g. QWXYZ" maxlength="5" autocapitalize="characters" style="flex:1;min-width:140px;text-transform:uppercase;letter-spacing:3px"><button class="btn" data-act="join-code">Join</button></div>
     </div>
   </div>
-  ${recent.length ? `<div class="card"><h3>Your recent movie nights</h3><div class="row">${recent.map(x => `<button class="chip" data-act="open" data-code="${esc(x.code)}"><b class="code">${esc(x.code)}</b> ${esc(x.name || "")} · ${new Date(x.at).toLocaleDateString()}</button>`).join("")}</div></div>` : ""}
+  ${recent.length ? `<div class="card" id="recent"><h3>Your recent movie nights</h3><div class="row">${recent.map(x => `<button class="chip" data-act="open" data-code="${esc(x.code)}"><b class="code">${esc(x.code)}</b> ${esc(x.name || "")} · ${new Date(x.at).toLocaleDateString()}</button>`).join("")}</div></div>` : ""}
   <div class="card"><h2>How it works</h2>
     <ol class="how">
       <li><b>Everyone contributes</b><span class="muted">Each person adds up to ${MAX_PICKS} films.</span></li>
@@ -631,6 +632,7 @@ async function addFilm(film) {
 
 const actions = {
   home: () => renderHome(),
+  "to-recent": () => $("#recent")?.scrollIntoView({ behavior: "smooth", block: "start" }),
   async create(el) {
     el.disabled = true;
     try {
